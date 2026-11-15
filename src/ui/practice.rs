@@ -1,0 +1,521 @@
+//! Practice sessions: one problem at a time, instant validation, progressive
+//! hints and worked solutions.
+
+use super::{Action, markdown, theme};
+use crate::curriculum::{Course, Lesson};
+use crate::engine::answer::Verdict;
+use crate::progress::Store;
+use ratatui::Frame;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Padding, Paragraph, Wrap};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Answering,
+    /// The problem is finished (solved or revealed); the solution is on screen.
+    Review,
+    Summary,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tone {
+    Good,
+    Bad,
+    Neutral,
+}
+
+pub struct PracticeView {
+    lesson_id: String,
+    index: usize,
+    part: usize,
+    input: String,
+    phase: Phase,
+    hints_shown: usize,
+    wrong_attempts: usize,
+    feedback: Option<(Tone, String)>,
+    /// Outcome per problem: Some(true) solved, Some(false) revealed/skipped.
+    results: Vec<Option<bool>>,
+    /// Answers accepted so far for the current problem's earlier steps.
+    accepted: Vec<String>,
+    scroll: u16,
+    recorded: bool,
+}
+
+impl PracticeView {
+    pub fn new(lesson: &Lesson) -> Self {
+        PracticeView {
+            lesson_id: lesson.id.clone(),
+            index: 0,
+            part: 0,
+            input: String::new(),
+            phase: if lesson.problems.is_empty() { Phase::Summary } else { Phase::Answering },
+            hints_shown: 0,
+            wrong_attempts: 0,
+            feedback: None,
+            results: vec![None; lesson.problems.len()],
+            accepted: Vec::new(),
+            scroll: 0,
+            recorded: false,
+        }
+    }
+
+    fn score(&self) -> usize {
+        self.results.iter().filter(|r| **r == Some(true)).count()
+    }
+
+    fn start_problem(&mut self, index: usize) {
+        self.index = index;
+        self.part = 0;
+        self.input.clear();
+        self.hints_shown = 0;
+        self.wrong_attempts = 0;
+        self.feedback = None;
+        self.accepted.clear();
+        self.scroll = 0;
+        self.phase = Phase::Answering;
+    }
+
+    fn finish_problem(&mut self, solved: bool, lesson: &Lesson, store: &mut Store) {
+        self.results[self.index] = Some(solved);
+        self.phase = Phase::Review;
+        self.scroll = 0;
+        if solved {
+            store.mark_solved(&lesson.id, self.index, lesson.problems.len());
+        }
+    }
+
+    fn next(&mut self, lesson: &Lesson, store: &mut Store) {
+        if self.index + 1 < lesson.problems.len() {
+            self.start_problem(self.index + 1);
+        } else {
+            self.phase = Phase::Summary;
+            if !self.recorded {
+                store.record_attempt(&lesson.id, self.score(), lesson.problems.len());
+                self.recorded = true;
+            }
+        }
+    }
+
+    fn submit(&mut self, lesson: &Lesson, store: &mut Store) {
+        let problem = &lesson.problems[self.index];
+        let part = &problem.parts[self.part];
+        match part.answer.check(&self.input) {
+            Verdict::Correct => {
+                self.accepted.push(self.input.trim().to_string());
+                self.input.clear();
+                self.wrong_attempts = 0;
+                if self.part + 1 < problem.parts.len() {
+                    self.part += 1;
+                    self.feedback = Some((Tone::Good, "✔ Correct — on to the next step.".into()));
+                } else {
+                    self.feedback = Some((Tone::Good, "✔ Correct!".into()));
+                    self.finish_problem(true, lesson, store);
+                }
+            }
+            Verdict::Incorrect(nudge) => {
+                self.wrong_attempts += 1;
+                let mut msg = String::from("✘ Not quite.");
+                if let Some(n) = nudge {
+                    msg.push_str(&format!(" Hint: {n}."));
+                }
+                if self.hints_shown < problem.hints.len() {
+                    self.hints_shown += 1;
+                    msg.push_str(" A hint has been revealed below.");
+                } else if self.wrong_attempts >= 2 {
+                    msg.push_str(" Press F2 to see the worked solution.");
+                }
+                self.feedback = Some((Tone::Bad, msg));
+            }
+            Verdict::Invalid(why) => self.feedback = Some((Tone::Neutral, format!("… {why}"))),
+        }
+    }
+
+    pub fn on_key(&mut self, key: KeyEvent, course: &Course, store: &mut Store) -> Action {
+        let Some(lesson) = course.lesson(&self.lesson_id) else { return Action::Back };
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        match key.code {
+            KeyCode::Esc => return Action::Back,
+            KeyCode::PageDown => self.scroll = self.scroll.saturating_add(5),
+            KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(5),
+            _ => {}
+        }
+        match self.phase {
+            Phase::Answering => match key.code {
+                KeyCode::Enter => self.submit(lesson, store),
+                KeyCode::Tab => {
+                    let hints = lesson.problems[self.index].hints.len();
+                    if self.hints_shown < hints {
+                        self.hints_shown += 1;
+                        self.feedback = None;
+                    } else {
+                        self.feedback = Some((Tone::Neutral, "No more hints — press F2 for the worked solution.".into()));
+                    }
+                }
+                KeyCode::F(2) => {
+                    self.feedback = Some((Tone::Neutral, "Solution revealed — this one won't count as solved this session.".into()));
+                    self.finish_problem(false, lesson, store);
+                }
+                KeyCode::Char('s') if ctrl => {
+                    self.feedback = Some((Tone::Neutral, "Solution revealed — this one won't count as solved this session.".into()));
+                    self.finish_problem(false, lesson, store);
+                }
+                KeyCode::Char('n') if ctrl => {
+                    self.results[self.index] = Some(false);
+                    self.next(lesson, store);
+                }
+                KeyCode::Char('u') if ctrl => self.input.clear(),
+                KeyCode::Backspace => {
+                    self.input.pop();
+                }
+                KeyCode::Char(c) if !ctrl => {
+                    if self.input.chars().count() < 80 {
+                        self.input.push(c);
+                    }
+                }
+                _ => {}
+            },
+            Phase::Review => {
+                if matches!(key.code, KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Right) {
+                    self.next(lesson, store);
+                }
+            }
+            Phase::Summary => match key.code {
+                KeyCode::Enter | KeyCode::Char('q') => return Action::Back,
+                KeyCode::Char('r') => {
+                    self.results = vec![None; lesson.problems.len()];
+                    self.recorded = false;
+                    if !lesson.problems.is_empty() {
+                        self.start_problem(0);
+                    }
+                }
+                KeyCode::Char('n') => {
+                    if let Some(next) = course.neighbour(&self.lesson_id, 1) {
+                        return Action::OpenLesson(next.id.clone());
+                    }
+                }
+                _ => {}
+            },
+        }
+        Action::None
+    }
+
+    pub fn draw(&mut self, f: &mut Frame, area: Rect, course: &Course, store: &Store) {
+        let Some(lesson) = course.lesson(&self.lesson_id) else { return };
+        if self.phase == Phase::Summary {
+            self.draw_summary(f, area, course, lesson, store);
+            return;
+        }
+        let problem = &lesson.problems[self.index];
+        let [head, body, input_area, foot] =
+            Layout::vertical([Constraint::Length(2), Constraint::Min(6), Constraint::Length(4), Constraint::Length(1)])
+                .areas(area);
+
+        // ---- header with progress markers
+        let mut markers = vec![Span::styled(
+            format!(" Practice · {} {}   Problem {} of {}   ", lesson.number, lesson.title, self.index + 1, lesson.problems.len()),
+            theme::title(),
+        )];
+        for (i, r) in self.results.iter().enumerate() {
+            markers.push(match r {
+                Some(true) => Span::styled("✔ ", Style::new().fg(theme::GOOD)),
+                Some(false) => Span::styled("✘ ", Style::new().fg(theme::BAD)),
+                None if i == self.index => Span::styled("● ", Style::new().fg(theme::HEADING)),
+                None => Span::styled("○ ", theme::dim()),
+            });
+        }
+        f.render_widget(Paragraph::new(Line::from(markers)), head);
+
+        // ---- question and feedback in one scrollable pane
+        let width = body.width.saturating_sub(4).min(100) as usize;
+        let mut lines: Vec<Line> = markdown::render(&problem.question, width);
+        if !problem.options.is_empty() {
+            lines.push(Line::default());
+            for (i, opt) in problem.options.iter().enumerate() {
+                let letter = (b'A' + i as u8) as char;
+                let mut opt_lines = markdown::render(opt, width.saturating_sub(6));
+                if let Some(first) = opt_lines.first_mut() {
+                    first.spans.insert(0, Span::styled(format!("  {letter})  "), Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD)));
+                }
+                for l in opt_lines.iter_mut().skip(1) {
+                    l.spans.insert(0, Span::raw("      "));
+                }
+                lines.extend(opt_lines);
+            }
+        }
+        if problem.parts.len() > 1 || !problem.parts[0].prompt.is_empty() {
+            lines.push(Line::default());
+            for (i, part) in problem.parts.iter().enumerate() {
+                let label = if problem.parts.len() > 1 { format!("Step {}: ", i + 1) } else { String::new() };
+                if i < self.accepted.len() {
+                    lines.push(Line::from(vec![
+                        Span::styled(format!("✔ {label}{}  ", part.prompt), Style::new().fg(theme::GOOD)),
+                        Span::styled(self.accepted[i].clone(), Style::new().fg(Color::White).add_modifier(Modifier::BOLD)),
+                    ]));
+                } else if i == self.part && self.phase == Phase::Answering {
+                    let mut prompt = markdown::render(&format!("**{label}**{}", part.prompt), width.saturating_sub(2));
+                    if let Some(first) = prompt.first_mut() {
+                        first.spans.insert(0, Span::styled("▸ ", Style::new().fg(theme::HEADING)));
+                    }
+                    lines.extend(prompt);
+                } else if self.phase == Phase::Answering {
+                    lines.push(Line::from(Span::styled(format!("  {label}…"), theme::dim())));
+                }
+            }
+        }
+        if let Some((tone, text)) = &self.feedback {
+            lines.push(Line::default());
+            let color = match tone {
+                Tone::Good => theme::GOOD,
+                Tone::Bad => theme::BAD,
+                Tone::Neutral => theme::HEADING,
+            };
+            lines.extend(markdown::render(text, width).into_iter().map(|l| {
+                Line::from(l.spans.into_iter().map(|s| Span::styled(s.content, Style::new().fg(color).add_modifier(Modifier::BOLD))).collect::<Vec<_>>())
+            }));
+        }
+        for (i, hint) in problem.hints.iter().take(self.hints_shown).enumerate() {
+            if i == 0 {
+                lines.push(Line::default());
+            }
+            lines.extend(markdown::render(&format!("> Hint {}: {hint}", i + 1), width));
+        }
+        if self.phase == Phase::Review {
+            lines.push(Line::default());
+            lines.push(Line::from(Span::styled("Worked solution", Style::new().fg(theme::ACCENT).add_modifier(Modifier::BOLD | Modifier::UNDERLINED))));
+            lines.extend(markdown::render(&problem.solution, width));
+            lines.push(Line::default());
+            let answers: Vec<String> = problem.parts.iter().map(|p| p.answer.display()).collect();
+            lines.push(Line::from(vec![
+                Span::styled("Answer: ", theme::dim()),
+                Span::styled(answers.join("  →  "), Style::new().fg(Color::White).add_modifier(Modifier::BOLD)),
+            ]));
+        }
+        let inner_h = body.height.saturating_sub(2);
+        let max_scroll = (lines.len() as u16).saturating_sub(inner_h);
+        // When the solution appears, keep its start in view if the page overflows.
+        self.scroll = self.scroll.min(max_scroll);
+        let more = if max_scroll > self.scroll { " PgDn for more ▼ " } else { "" };
+        f.render_widget(
+            Paragraph::new(lines)
+                .scroll((self.scroll, 0))
+                .block(Block::bordered().border_style(theme::dim()).padding(Padding::horizontal(1)).title_bottom(Line::from(more).right_aligned())),
+            body,
+        );
+
+        // ---- input
+        let part = &problem.parts[self.part.min(problem.parts.len() - 1)];
+        let (title, content, border) = if self.phase == Phase::Review {
+            let solved = self.results[self.index] == Some(true);
+            (
+                " Done ".to_string(),
+                Line::from(Span::styled(
+                    if self.index + 1 < lesson.problems.len() { "Press Enter for the next problem" } else { "Press Enter to see your results" },
+                    Style::new().fg(if solved { theme::GOOD } else { theme::HEADING }).add_modifier(Modifier::BOLD),
+                )),
+                if solved { theme::GOOD } else { theme::HEADING },
+            )
+        } else {
+            (
+                " Your answer ".to_string(),
+                Line::from(vec![
+                    Span::styled("› ", Style::new().fg(theme::ACCENT)),
+                    Span::styled(self.input.clone(), Style::new().fg(Color::White).add_modifier(Modifier::BOLD)),
+                    Span::styled("█", Style::new().fg(theme::ACCENT)),
+                ]),
+                theme::ACCENT,
+            )
+        };
+        f.render_widget(
+            Paragraph::new(vec![content, Line::from(Span::styled(format!("  expects {}", part.answer.format_hint()), theme::dim()))])
+                .wrap(Wrap { trim: false })
+                .block(Block::bordered().title(title).border_style(Style::new().fg(border))),
+            input_area,
+        );
+        let solved_before = store.lesson(&lesson.id).is_some_and(|p| p.solved.contains(&self.index));
+        f.render_widget(
+            Paragraph::new(Span::styled(
+                format!(
+                    " Enter submit · Tab hint ({}/{}) · F2 solution · Ctrl+N skip · Esc leave{}",
+                    self.hints_shown,
+                    problem.hints.len(),
+                    if solved_before { " · solved before ✔" } else { "" }
+                ),
+                theme::dim(),
+            )),
+            foot,
+        );
+    }
+
+    fn draw_summary(&self, f: &mut Frame, area: Rect, course: &Course, lesson: &Lesson, store: &Store) {
+        let total = lesson.problems.len();
+        let score = self.score();
+        let pct = if total == 0 { 0 } else { score * 100 / total };
+        let (verdict, color) = match pct {
+            100 => ("Perfect — every problem solved without the solution.", theme::GOOD),
+            80..=99 => ("Strong work. This lesson's practice counts as complete.", theme::GOOD),
+            50..=79 => ("Good progress. Re-read the worked solutions you needed, then press r to retry.", theme::HEADING),
+            _ => ("Not there yet — that's normal. Re-read the lesson, then press r to try again.", theme::HEADING),
+        };
+        let mut lines = vec![
+            Line::from(Span::styled("Session complete", Style::new().fg(theme::ACCENT).add_modifier(Modifier::BOLD | Modifier::UNDERLINED))),
+            Line::default(),
+            Line::from(vec![
+                Span::raw("Score: "),
+                Span::styled(format!("{score} / {total}  ({pct}%)"), Style::new().fg(color).add_modifier(Modifier::BOLD)),
+            ]),
+            Line::from(Span::styled(verdict, Style::new().fg(color))),
+            Line::default(),
+        ];
+        for (i, (r, p)) in self.results.iter().zip(&lesson.problems).enumerate() {
+            let first_line = p.question.lines().next().unwrap_or("");
+            let short: String = first_line.chars().take(area.width.saturating_sub(16) as usize).collect();
+            lines.push(Line::from(vec![
+                match r {
+                    Some(true) => Span::styled(" ✔ ", Style::new().fg(theme::GOOD)),
+                    _ => Span::styled(" ✘ ", Style::new().fg(theme::BAD)),
+                },
+                Span::styled(format!("{:>2}. ", i + 1), theme::dim()),
+                Span::raw(short),
+            ]));
+        }
+        lines.push(Line::default());
+        if let Some(p) = store.lesson(&lesson.id) {
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "All-time: {} of {} problems solved at least once · best session {}/{} · {} session(s)",
+                    p.solved.len(),
+                    total,
+                    p.best_score,
+                    total,
+                    p.attempts
+                ),
+                theme::dim(),
+            )));
+            if store.lesson_complete(&lesson.id, total) {
+                lines.push(Line::from(Span::styled("Lesson complete ✔", Style::new().fg(theme::GOOD).add_modifier(Modifier::BOLD))));
+            } else if !p.read {
+                lines.push(Line::from(Span::styled("Tip: read the lesson to the end to complete it.", theme::dim())));
+            }
+        }
+        lines.push(Line::default());
+        let next = course.neighbour(&lesson.id, 1).map(|l| format!(" · n next lesson ({})", l.title)).unwrap_or_default();
+        lines.push(Line::from(Span::styled(format!("Enter back to the lesson · r retry{next}"), theme::dim())));
+        f.render_widget(
+            Paragraph::new(lines).wrap(Wrap { trim: false }).block(
+                Block::bordered()
+                    .title(Span::styled(format!(" Practice · {} {} ", lesson.number, lesson.title), theme::title()))
+                    .border_style(theme::dim())
+                    .padding(Padding::new(2, 2, 1, 1)),
+            ),
+            area,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testkit::*;
+    use super::*;
+    use crate::engine::answer::Answer;
+
+    fn correct(part: &crate::curriculum::Part) -> String {
+        match &part.answer {
+            Answer::Num { value, .. } => format!("{value}"),
+            other => other.display(),
+        }
+    }
+
+    fn typed(view: &mut PracticeView, text: &str, course: &Course, store: &mut Store) {
+        for c in text.chars() {
+            view.on_key(key(KeyCode::Char(c)), course, store);
+        }
+    }
+
+    #[test]
+    fn wrong_answers_reveal_hints_and_do_not_advance() {
+        let course = Course::load().unwrap();
+        let mut store = temp_store("practice-wrong");
+        let lesson = course.lessons().find(|l| !l.problems[0].hints.is_empty()).unwrap();
+        let mut view = PracticeView::new(lesson);
+        typed(&mut view, "definitely wrong", &course, &mut store);
+        view.on_key(key(KeyCode::Enter), &course, &mut store);
+        // unparseable input for numeric problems is "invalid", otherwise "incorrect"; neither advances
+        assert_eq!((view.index, view.part, view.phase), (0, 0, Phase::Answering));
+        assert!(view.feedback.is_some());
+        view.on_key(key(KeyCode::Tab), &course, &mut store);
+        assert!(view.hints_shown >= 1);
+        assert!(store.lesson(&lesson.id).is_none_or(|p| p.solved.is_empty()));
+        // backspace and Ctrl+U edit the input
+        view.on_key(key(KeyCode::Backspace), &course, &mut store);
+        assert_eq!(view.input, "definitely wron");
+        view.on_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL), &course, &mut store);
+        assert!(view.input.is_empty());
+    }
+
+    #[test]
+    fn revealing_or_skipping_does_not_count_as_solved() {
+        let course = Course::load().unwrap();
+        let mut store = temp_store("practice-reveal");
+        let lesson = course.lessons().next().unwrap();
+        let mut view = PracticeView::new(lesson);
+        view.on_key(key(KeyCode::F(2)), &course, &mut store);
+        assert_eq!(view.phase, Phase::Review);
+        assert_eq!(view.results[0], Some(false));
+        view.on_key(key(KeyCode::Enter), &course, &mut store);
+        assert_eq!(view.index, 1);
+        view.on_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL), &course, &mut store);
+        assert_eq!(view.index, 2);
+        assert_eq!(view.score(), 0);
+        assert!(store.lesson(&lesson.id).is_none_or(|p| p.solved.is_empty()));
+        let _ = std::fs::remove_dir_all(store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn multi_step_problems_advance_one_step_at_a_time() {
+        let course = Course::load().unwrap();
+        let mut store = temp_store("practice-steps");
+        let (lesson, idx) = course
+            .lessons()
+            .find_map(|l| l.problems.iter().position(|p| p.parts.len() >= 2).map(|i| (l, i)))
+            .expect("the course contains multi-step problems");
+        let mut view = PracticeView::new(lesson);
+        view.start_problem(idx);
+        let problem = &lesson.problems[idx];
+        for (i, part) in problem.parts.iter().enumerate() {
+            assert_eq!(view.part, i);
+            assert_eq!(view.phase, Phase::Answering);
+            typed(&mut view, &correct(part), &course, &mut store);
+            view.on_key(key(KeyCode::Enter), &course, &mut store);
+        }
+        assert_eq!(view.phase, Phase::Review);
+        assert_eq!(view.results[idx], Some(true));
+        assert!(store.lesson(&lesson.id).unwrap().solved.contains(&idx));
+        let _ = std::fs::remove_dir_all(store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn retry_restarts_and_attempts_are_counted_once_per_session() {
+        let course = Course::load().unwrap();
+        let mut store = temp_store("practice-retry");
+        let lesson = course.lessons().next().unwrap();
+        let mut view = PracticeView::new(lesson);
+        for _ in 0..lesson.problems.len() {
+            view.on_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL), &course, &mut store);
+        }
+        assert_eq!(view.phase, Phase::Summary);
+        assert_eq!(store.lesson(&lesson.id).unwrap().attempts, 1);
+        view.on_key(key(KeyCode::Char('r')), &course, &mut store);
+        assert_eq!((view.phase, view.index), (Phase::Answering, 0));
+        assert!(view.results.iter().all(|r| r.is_none()));
+        let next = course.neighbour(&lesson.id, 1).unwrap().id.clone();
+        for _ in 0..lesson.problems.len() {
+            view.on_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL), &course, &mut store);
+        }
+        assert_eq!(store.lesson(&lesson.id).unwrap().attempts, 2);
+        assert_eq!(view.on_key(key(KeyCode::Char('n')), &course, &mut store), Action::OpenLesson(next));
+        let _ = std::fs::remove_dir_all(store.path.parent().unwrap());
+    }
+}
