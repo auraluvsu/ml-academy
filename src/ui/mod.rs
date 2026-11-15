@@ -1,0 +1,512 @@
+//! The terminal user interface: application state, event loop and screens.
+
+pub mod home;
+pub mod lesson;
+pub mod markdown;
+pub mod practice;
+pub mod theme;
+pub mod widgets;
+
+use crate::curriculum::Course;
+use crate::labs::{self, Lab};
+use crate::progress::Store;
+use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
+use ratatui::{DefaultTerminal, Frame};
+use std::time::{Duration, Instant};
+
+/// What a screen asks the application to do after handling a key.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    None,
+    Back,
+    Quit,
+    OpenLesson(String),
+    OpenPractice(String),
+    OpenLab(String),
+    Help,
+}
+
+enum Screen {
+    Lesson(lesson::LessonView),
+    Practice(practice::PracticeView),
+    Lab { id: &'static str, lab: Box<dyn Lab> },
+}
+
+pub struct App {
+    pub course: Course,
+    pub store: Store,
+    home: home::Home,
+    stack: Vec<Screen>,
+    toast: Option<(String, Instant)>,
+    show_help: bool,
+    pub quit: bool,
+    total_missions: usize,
+}
+
+const TICK: Duration = Duration::from_millis(50);
+const TOAST_TIME: Duration = Duration::from_secs(4);
+
+impl App {
+    pub fn new(course: Course, store: Store) -> Self {
+        let home = home::Home::new(&course, store.data.last_lesson.as_deref());
+        let toast = store.last_error.clone().map(|e| (e, Instant::now()));
+        App { course, store, home, stack: Vec::new(), toast, show_help: false, quit: false, total_missions: labs::total_missions() }
+    }
+
+    fn toast(&mut self, text: impl Into<String>) {
+        self.toast = Some((text.into(), Instant::now()));
+    }
+
+    pub fn on_key(&mut self, key: KeyEvent) {
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+            self.quit = true;
+            return;
+        }
+        if self.show_help {
+            self.show_help = false;
+            return;
+        }
+        let action = match self.stack.last_mut() {
+            None => self.home.on_key(key, &self.course),
+            Some(Screen::Lesson(view)) => view.on_key(key, &self.course),
+            Some(Screen::Practice(view)) => view.on_key(key, &self.course, &mut self.store),
+            Some(Screen::Lab { lab, .. }) => match key.code {
+                KeyCode::Esc | KeyCode::Char('q') => Action::Back,
+                KeyCode::Char('?') => Action::Help,
+                _ => {
+                    lab.on_key(key);
+                    Action::None
+                }
+            },
+        };
+        self.apply(action);
+        self.record_missions();
+    }
+
+    fn apply(&mut self, action: Action) {
+        match action {
+            Action::None => {}
+            Action::Quit => self.quit = true,
+            Action::Help => self.show_help = true,
+            Action::Back => {
+                self.stack.pop();
+            }
+            Action::OpenLesson(id) => {
+                if self.course.lesson(&id).is_some() {
+                    self.store.set_last_lesson(&id);
+                    self.home.select_lesson(&self.course, &id);
+                    // replace a lesson that is already open (next/previous)
+                    if matches!(self.stack.last(), Some(Screen::Lesson(_))) {
+                        self.stack.pop();
+                    }
+                    self.stack.push(Screen::Lesson(lesson::LessonView::new(id)));
+                }
+            }
+            Action::OpenPractice(id) => {
+                if let Some(l) = self.course.lesson(&id) {
+                    if matches!(self.stack.last(), Some(Screen::Practice(_))) {
+                        self.stack.pop();
+                    }
+                    self.stack.push(Screen::Practice(practice::PracticeView::new(l)));
+                }
+            }
+            Action::OpenLab(id) => {
+                if let (Some(info), Some(lab)) = (labs::info(&id), labs::create(&id)) {
+                    self.store.visit_lab(info.id);
+                    self.stack.push(Screen::Lab { id: info.id, lab });
+                }
+            }
+        }
+        if let Some(e) = self.store.last_error.take() {
+            self.toast(e);
+        }
+    }
+
+    fn record_missions(&mut self) {
+        let mut newly = Vec::new();
+        if let Some(Screen::Lab { id, lab }) = self.stack.last() {
+            for m in lab.missions() {
+                if m.done && self.store.complete_mission(id, m.id) {
+                    newly.push(m.text);
+                }
+            }
+        }
+        if let Some(text) = newly.last() {
+            self.toast(format!("★ Mission complete: {text}"));
+        }
+    }
+
+    /// Advance animations. Returns true if a redraw is needed.
+    pub fn tick(&mut self) -> bool {
+        let mut dirty = false;
+        if let Some(Screen::Lab { lab, .. }) = self.stack.last_mut() {
+            dirty |= lab.tick();
+        }
+        if dirty {
+            self.record_missions();
+        }
+        if self.toast.as_ref().is_some_and(|(_, at)| at.elapsed() > TOAST_TIME) {
+            self.toast = None;
+            dirty = true;
+        }
+        dirty
+    }
+
+    pub fn draw(&mut self, f: &mut Frame) {
+        let area = f.area();
+        if area.width < 80 || area.height < 24 {
+            let msg = format!(
+                "ML Academy needs a terminal of at least 80×24.\nThis one is {}×{}. Please enlarge the window.\n\n(Ctrl+C to quit)",
+                area.width, area.height
+            );
+            f.render_widget(Paragraph::new(msg).wrap(Wrap { trim: true }).style(Style::new().fg(Color::Yellow)), area);
+            return;
+        }
+        let total_missions = self.total_missions;
+        match self.stack.last_mut() {
+            None => self.home.draw(f, area, &self.course, &self.store, total_missions),
+            Some(Screen::Lesson(view)) => view.draw(f, area, &self.course, &mut self.store),
+            Some(Screen::Practice(view)) => view.draw(f, area, &self.course, &self.store),
+            Some(Screen::Lab { id, lab }) => {
+                let info = labs::info(id).expect("lab is registered");
+                let [head, body, foot] =
+                    Layout::vertical([Constraint::Length(1), Constraint::Min(5), Constraint::Length(1)]).areas(area);
+                f.render_widget(
+                    Paragraph::new(Line::from(vec![
+                        Span::styled(format!(" ⚗ {} ", info.title), theme::selected()),
+                        Span::styled(format!("  {}", info.blurb), theme::dim()),
+                    ])),
+                    head,
+                );
+                lab.draw(f, body);
+                // Essential keys first, so they survive truncation on narrow terminals.
+                let mut keys = String::from(" Esc back · ? guide");
+                if !info.keys.is_empty() {
+                    keys.push_str(" · ");
+                    keys.push_str(info.keys);
+                }
+                f.render_widget(Paragraph::new(Span::styled(keys, theme::dim())), foot);
+            }
+        }
+        if self.show_help {
+            self.draw_help(f, area);
+        }
+        if let Some((text, _)) = &self.toast {
+            let w = (text.chars().count() as u16 + 4).min(area.width);
+            let rect = Rect::new(area.x + area.width - w, area.y, w, 1);
+            f.render_widget(Clear, rect);
+            f.render_widget(
+                Paragraph::new(Span::styled(
+                    format!(" {text} "),
+                    Style::new().fg(Color::Black).bg(Color::Yellow).add_modifier(Modifier::BOLD),
+                )),
+                rect,
+            );
+        }
+    }
+
+    fn draw_help(&self, f: &mut Frame, area: Rect) {
+        let (title, text) = match self.stack.last() {
+            Some(Screen::Lab { id, .. }) => {
+                let info = labs::info(id).expect("lab is registered");
+                (
+                    format!(" {} — guide ", info.title),
+                    format!(
+                        "{}\n\n## Keys\n- ↑/↓ choose a control, ←/→ change it (Shift = bigger steps)\n- {}\n- Esc returns to the course. Missions are saved automatically.",
+                        info.guide,
+                        if info.keys.is_empty() { "this lab has no extra keys" } else { info.keys }
+                    ),
+                )
+            }
+            _ => (" ML Academy — help ".to_string(), HELP.to_string()),
+        };
+        let w = area.width.saturating_sub(8).min(92);
+        let h = area.height.saturating_sub(4);
+        let rect = Rect::new(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h);
+        f.render_widget(Clear, rect);
+        let lines = markdown::render(&text, w.saturating_sub(4) as usize);
+        f.render_widget(
+            Paragraph::new(lines).block(
+                Block::bordered()
+                    .title(title)
+                    .title_bottom(" press any key to close ")
+                    .border_style(Style::new().fg(theme::HEADING)),
+            ),
+            rect,
+        );
+    }
+}
+
+const HELP: &str = "\
+## How the course works
+ML Academy takes you from GCSE maths to neural networks in six modules. Each module has chapters; each chapter has **lessons** (read, then practise) and **labs** (interactive sandboxes).
+
+- A lesson is marked complete once you have read it to the end and solved at least 80% of its problems.
+- Every problem checks your answer instantly, offers hints, and shows a worked solution.
+- Labs have missions — small goals that prove you understand what the controls do.
+- Progress is saved automatically to `~/.local/share/ml-academy/progress.json`.
+
+## Keys — course map
+- ↑/↓ move, →/Enter open, ← back to the module list
+- `c` continue where you left off, `?` this help, `q` quit
+
+## Keys — lessons
+- ↑/↓ or j/k scroll, Space/PgDn page down, PgUp page up, g/G top/bottom
+- `p` practise, `n`/`b` next/previous lesson, 1–9 open a linked lab, Esc back
+
+## Keys — practice
+- Type your answer and press Enter. Fractions (`3/4`), decimals and sums (`2*3+1`) all work.
+- Tab shows a hint, F2 reveals the worked solution (the problem then counts as unsolved), Ctrl+N skips
+- PgUp/PgDn scroll the feedback, Esc leaves practice
+
+## Typing maths
+Use `^` for powers (`x^2`), `sqrt(2)`, `pi`, `e`, and `*` or nothing for multiplication (`3x`). Vectors and matrices are comma-separated: `3, -1`.";
+
+/// Run the event loop until the user quits.
+pub fn run(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<()> {
+    let mut dirty = true;
+    let mut last_tick = Instant::now();
+    while !app.quit {
+        if dirty {
+            terminal.draw(|f| app.draw(f))?;
+            dirty = false;
+        }
+        let timeout = TICK.saturating_sub(last_tick.elapsed());
+        if event::poll(timeout)? {
+            match event::read()? {
+                Event::Key(key) if key.kind != KeyEventKind::Release => {
+                    app.on_key(key);
+                    dirty = true;
+                }
+                Event::Resize(_, _) => dirty = true,
+                _ => {}
+            }
+        }
+        if last_tick.elapsed() >= TICK {
+            last_tick = Instant::now();
+            dirty |= app.tick();
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+pub(crate) mod testkit {
+    use super::*;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    pub fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::NONE)
+    }
+
+    pub fn temp_store(name: &str) -> Store {
+        let dir = std::env::temp_dir().join(format!("ml-academy-ui-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        Store::load(dir.join("progress.json"))
+    }
+
+    pub fn app(name: &str) -> App {
+        App::new(Course::load().unwrap(), temp_store(name))
+    }
+
+    pub fn screen(app: &mut App, w: u16, h: u16) -> String {
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal.draw(|f| app.draw(f)).unwrap();
+        let buf = terminal.backend().buffer().clone();
+        let mut out = String::new();
+        for y in 0..h {
+            for x in 0..w {
+                out.push_str(buf[(x, y)].symbol());
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    pub fn type_text(app: &mut App, text: &str) {
+        for c in text.chars() {
+            app.on_key(key(KeyCode::Char(c)));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testkit::*;
+    use super::*;
+
+    #[test]
+    fn home_screen_lists_all_modules() {
+        let mut app = app("home");
+        let s = screen(&mut app, 120, 40);
+        for title in ["Foundation GCSE", "Linear Algebra", "Classical Machine Learning", "Deep Learning", "Capstone"] {
+            assert!(s.contains(title), "missing '{title}' in\n{s}");
+        }
+        assert!(s.contains("Lessons 0/"));
+    }
+
+    #[test]
+    fn small_terminals_get_a_message_instead_of_a_crash() {
+        let mut app = app("small");
+        assert!(screen(&mut app, 60, 12).contains("at least 80×24"));
+        for (w, h) in [(1, 1), (10, 3), (79, 24), (80, 23)] {
+            let _ = screen(&mut app, w, h);
+        }
+    }
+
+    #[test]
+    fn full_journey_lesson_practice_lab_and_persistence() {
+        let mut app = app("journey");
+        // open the first lesson
+        app.on_key(key(KeyCode::Enter));
+        app.on_key(key(KeyCode::Enter));
+        let s = screen(&mut app, 120, 40);
+        let first = app.course.lessons().next().unwrap().clone();
+        assert!(s.contains(&first.title), "{s}");
+        // scroll to the end to mark it read
+        app.on_key(key(KeyCode::Char('G')));
+        let _ = screen(&mut app, 120, 40);
+        assert!(app.store.lesson(&first.id).unwrap().read);
+
+        // practise: answer every part of every problem correctly
+        app.on_key(key(KeyCode::Char('p')));
+        assert!(screen(&mut app, 120, 40).contains("Problem 1 of"));
+        for problem in &first.problems {
+            for part in &problem.parts {
+                let answer = match &part.answer {
+                    crate::engine::answer::Answer::Num { value, .. } => format!("{value}"),
+                    other => other.display(),
+                };
+                type_text(&mut app, &answer);
+                app.on_key(key(KeyCode::Enter));
+            }
+            let s = screen(&mut app, 120, 40);
+            assert!(s.contains("Correct"), "after answering: {s}");
+            app.on_key(key(KeyCode::Enter)); // next problem
+        }
+        let s = screen(&mut app, 120, 40);
+        assert!(s.contains("Session complete"), "{s}");
+        let p = app.store.lesson(&first.id).unwrap();
+        assert_eq!(p.best_score as usize, first.problems.len());
+        assert_eq!(p.solved.len(), first.problems.len());
+        assert!(app.store.lesson_complete(&first.id, first.problems.len()));
+
+        // back to the lesson, then home, and the tick is shown
+        app.on_key(key(KeyCode::Enter));
+        app.on_key(key(KeyCode::Esc));
+        let s = screen(&mut app, 120, 40);
+        assert!(s.contains("✔"), "{s}");
+        assert!(s.contains("Lessons 1/"));
+
+        // progress really is on disk
+        let reloaded = Store::load(app.store.path.clone());
+        assert_eq!(reloaded.data.lessons, app.store.data.lessons);
+        assert_eq!(reloaded.data.last_lesson.as_deref(), Some(first.id.as_str()));
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn labs_open_record_missions_and_close() {
+        let mut app = app("labs");
+        app.apply(Action::OpenLab("descent".into()));
+        assert!(screen(&mut app, 120, 40).contains("Gradient Descent Playground"));
+        // lr 0.1 -> 0.5 then one step solves the "fast" mission
+        app.on_key(key(KeyCode::Down));
+        app.on_key(key(KeyCode::Right));
+        app.on_key(key(KeyCode::Right));
+        app.on_key(key(KeyCode::Char('s')));
+        assert!(app.store.mission_done("descent", "fast"));
+        assert!(screen(&mut app, 120, 40).contains("Mission complete"));
+        app.on_key(key(KeyCode::Char('?')));
+        assert!(screen(&mut app, 120, 40).contains("guide"));
+        app.on_key(key(KeyCode::Char('x'))); // closes help
+        app.on_key(key(KeyCode::Esc));
+        assert!(app.stack.is_empty());
+        assert_eq!(app.store.data.labs["descent"].visits, 1);
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn every_lesson_and_practice_screen_renders() {
+        let mut app = app("render-all");
+        let ids: Vec<String> = app.course.lessons().map(|l| l.id.clone()).collect();
+        for id in ids {
+            app.apply(Action::OpenLesson(id.clone()));
+            for size in [(80, 24), (140, 45)] {
+                let s = screen(&mut app, size.0, size.1);
+                assert!(!s.trim().is_empty());
+            }
+            app.on_key(key(KeyCode::PageDown));
+            app.apply(Action::OpenPractice(id.clone()));
+            let n = app.course.lesson(&id).unwrap().problems.len();
+            for _ in 0..n {
+                let _ = screen(&mut app, 80, 24);
+                app.on_key(key(KeyCode::Tab)); // hint
+                app.on_key(key(KeyCode::F(2))); // reveal solution
+                let s = screen(&mut app, 100, 30);
+                assert!(s.contains("Worked solution"), "{id}: {s}");
+                app.on_key(key(KeyCode::Enter));
+            }
+            assert!(screen(&mut app, 100, 30).contains("Session complete"));
+            app.on_key(key(KeyCode::Esc));
+            app.on_key(key(KeyCode::Esc));
+            assert!(app.stack.is_empty());
+        }
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    /// Not a check: prints screens for eyeballing layouts.
+    /// `SCREEN=lab:mlp KEYS="space,s,s" cargo test dump_screen -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn dump_screen() {
+        let mut app = app("dump");
+        let target = std::env::var("SCREEN").unwrap_or_else(|_| "home".into());
+        match target.split_once(':') {
+            Some(("lab", id)) => app.apply(Action::OpenLab(id.into())),
+            Some(("lesson", id)) => app.apply(Action::OpenLesson(id.into())),
+            Some(("practice", id)) => app.apply(Action::OpenPractice(id.into())),
+            _ => {}
+        }
+        for k in std::env::var("KEYS").unwrap_or_default().split(',').filter(|k| !k.is_empty()) {
+            let (name, times) = k.split_once('*').map(|(n, t)| (n, t.parse().unwrap_or(1))).unwrap_or((k, 1));
+            for _ in 0..times {
+                match name {
+                    "tick" => {
+                        app.tick();
+                    }
+                    "space" => app.on_key(key(KeyCode::Char(' '))),
+                    "enter" => app.on_key(key(KeyCode::Enter)),
+                    "tab" => app.on_key(key(KeyCode::Tab)),
+                    "up" => app.on_key(key(KeyCode::Up)),
+                    "down" => app.on_key(key(KeyCode::Down)),
+                    "left" => app.on_key(key(KeyCode::Left)),
+                    "right" => app.on_key(key(KeyCode::Right)),
+                    "f2" => app.on_key(key(KeyCode::F(2))),
+                    "pgdn" => app.on_key(key(KeyCode::PageDown)),
+                    text => type_text(&mut app, text),
+                }
+            }
+        }
+        let size = std::env::var("SIZE").unwrap_or_else(|_| "120x36".into());
+        let (w, h) = size.split_once('x').map(|(w, h)| (w.parse().unwrap(), h.parse().unwrap())).unwrap();
+        println!("{}", screen(&mut app, w, h));
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn quit_keys() {
+        let mut a = app("quit");
+        a.on_key(key(KeyCode::Char('q')));
+        assert!(a.quit);
+        let mut b = app("quit2");
+        b.apply(Action::OpenLab("graph".into()));
+        b.on_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+        assert!(b.quit);
+    }
+}
