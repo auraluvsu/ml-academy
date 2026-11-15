@@ -1,0 +1,176 @@
+//! k-Nearest Neighbours Lab.
+
+use super::{Lab, Mission};
+use crate::engine::rng::Rng;
+use crate::ml::data::{self, Labeled};
+use crate::ml::knn;
+use crate::ui::theme;
+use crate::ui::widgets::{self, Param, Params, Point, kv, kv_colored, note};
+use ratatui::Frame;
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::layout::Rect;
+use ratatui::style::Color;
+use ratatui::text::Line;
+use ratatui::widgets::Block;
+
+const XR: (f64, f64) = (-5.5, 5.5);
+const YR: (f64, f64) = (-4.5, 5.5);
+
+pub struct KnnLab {
+    params: Params,
+    train: Labeled,
+    val: Labeled,
+    seed: u64,
+    /// Cached class per half-cell for the current (width, height, k).
+    cache: Option<(u16, u16, usize, Vec<u8>)>,
+    done: [bool; 3],
+}
+
+impl KnnLab {
+    pub fn new() -> Self {
+        let mut lab = KnnLab {
+            params: Params::new(vec![
+                Param::int("k", "k  (neighbours that vote)", 5, 1, 25),
+                Param::float("qx", "query point x", 0.5, -5.0, 5.0, 0.25, 2),
+                Param::float("qy", "query point y", 0.5, -4.0, 5.0, 0.25, 2),
+            ]),
+            train: Labeled::default(),
+            val: Labeled::default(),
+            seed: 7,
+            cache: None,
+            done: [false; 3],
+        };
+        lab.generate();
+        lab
+    }
+
+    fn generate(&mut self) {
+        let mut rng = Rng::new(self.seed);
+        let d = data::blobs(&[(-2.0, -1.0), (2.2, -1.0), (0.0, 2.4)], 45, 1.25, &mut rng);
+        (self.train, self.val) = d.split(0.3, &mut rng);
+        self.cache = None;
+    }
+
+    fn val_acc(&self, k: usize) -> f64 {
+        knn::accuracy(&self.train.x, &self.train.y, 3, &self.val.x, &self.val.y, k)
+    }
+
+    fn check(&mut self) {
+        let k = self.params.geti("k");
+        self.done[0] |= k == 1;
+        self.done[1] |= k >= 15;
+        self.done[2] |= k > 1 && self.val_acc(k) > self.val_acc(1);
+    }
+}
+
+impl Lab for KnnLab {
+    fn on_key(&mut self, key: KeyEvent) {
+        if key.code == KeyCode::Char('n') {
+            self.seed = self.seed.wrapping_mul(31).wrapping_add(17);
+            self.generate();
+        } else {
+            self.params.handle_key(key);
+        }
+        self.check();
+    }
+
+    fn draw(&mut self, f: &mut Frame, area: Rect) {
+        let (main, side) = widgets::lab_split(area);
+        let k = self.params.geti("k");
+        let q = [self.params.get("qx"), self.params.get("qy")];
+        let block = Block::bordered()
+            .title(format!(" decision regions for k = {k}   ● train  ○ validation  ✚ query "))
+            .border_style(theme::dim());
+        let inner = block.inner(main);
+        f.render_widget(block, main);
+
+        let (w, h) = (inner.width, inner.height);
+        let stale = !matches!(&self.cache, Some((cw, ch, ck, _)) if *cw == w && *ch == h && *ck == k);
+        if stale {
+            let mut cells = Vec::with_capacity(w as usize * h as usize * 2);
+            for half in 0..(2 * h as usize) {
+                for cx in 0..w as usize {
+                    let x = XR.0 + (cx as f64 + 0.5) / w.max(1) as f64 * (XR.1 - XR.0);
+                    let y = YR.1 - (half as f64 + 0.5) / (2 * h.max(1)) as f64 * (YR.1 - YR.0);
+                    cells.push(knn::classify(&self.train.x, &self.train.y, 3, &[x, y], k).class as u8);
+                }
+            }
+            self.cache = Some((w, h, k, cells));
+        }
+        let cells = &self.cache.as_ref().unwrap().3;
+        let field = |x: f64, y: f64| {
+            let cx = (((x - XR.0) / (XR.1 - XR.0)) * w as f64) as usize;
+            let half = (((YR.1 - y) / (YR.1 - YR.0)) * 2.0 * h as f64) as usize;
+            let idx = half.min((2 * h as usize).saturating_sub(1)) * w as usize + cx.min((w as usize).saturating_sub(1));
+            theme::CLASS_BG[cells.get(idx).copied().unwrap_or(0) as usize % 6]
+        };
+
+        let vote = knn::classify(&self.train.x, &self.train.y, 3, &q, k);
+        let mut points: Vec<Point> = Vec::new();
+        for (x, y) in self.val.x.iter().zip(&self.val.y) {
+            points.push(Point { x: x[0], y: x[1], symbol: '○', color: theme::CLASS_FG[*y] });
+        }
+        for (i, (x, y)) in self.train.x.iter().zip(&self.train.y).enumerate() {
+            let near = vote.neighbours.contains(&i);
+            points.push(Point {
+                x: x[0],
+                y: x[1],
+                symbol: if near { '◉' } else { '●' },
+                color: if near { Color::White } else { theme::CLASS_FG[*y] },
+            });
+        }
+        points.push(Point { x: q[0], y: q[1], symbol: '✚', color: Color::White });
+        widgets::region_plot(f.buffer_mut(), inner, XR, YR, &field, &points);
+
+        let names = ["blue", "red", "green"];
+        let mut info: Vec<Line> = vec![
+            note(format!("Query ({}, {}): its {k} nearest vote", q[0], q[1])),
+            kv_colored("blue votes", format!("{}", vote.votes[0]), theme::CLASS_FG[0]),
+            kv_colored("red votes", format!("{}", vote.votes[1]), theme::CLASS_FG[1]),
+            kv_colored("green votes", format!("{}", vote.votes[2]), theme::CLASS_FG[2]),
+            kv_colored("prediction", names[vote.class], theme::CLASS_FG[vote.class]),
+            Line::default(),
+            kv("train accuracy", format!("{:.0}%", 100.0 * knn::accuracy(&self.train.x, &self.train.y, 3, &self.train.x, &self.train.y, k))),
+            kv("validation acc.", format!("{:.0}%", 100.0 * self.val_acc(k))),
+            Line::default(),
+            note("validation accuracy by k:"),
+        ];
+        let row: String = [1, 3, 5, 9, 15, 25].iter().map(|k| format!("k={k}: {:.0}%  ", 100.0 * self.val_acc(*k))).collect();
+        info.push(Line::from(row));
+        widgets::side_panel(f, side, &self.params, info, &self.missions());
+    }
+
+    fn missions(&self) -> Vec<Mission> {
+        vec![
+            Mission { id: "k1", text: "Set k = 1: jagged islands, 100% train accuracy", done: self.done[0] },
+            Mission { id: "smooth", text: "Set k ≥ 15 and watch the regions smooth out", done: self.done[1] },
+            Mission { id: "better", text: "Find a k that beats k = 1 on validation data", done: self.done[2] },
+        ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testkit::*;
+    use super::*;
+
+    #[test]
+    fn missions_and_cache() {
+        let mut lab = KnnLab::new();
+        let _ = render(&mut lab, 100, 30);
+        assert!(lab.cache.is_some());
+        for _ in 0..4 {
+            lab.on_key(key(KeyCode::Left));
+        }
+        assert!(done(&lab, "k1"));
+        for _ in 0..14 {
+            lab.on_key(key(KeyCode::Right));
+        }
+        assert!(done(&lab, "smooth"));
+        assert!(done(&lab, "better"), "some k between 2 and 15 should beat k = 1 on noisy blobs");
+        let screen = render(&mut lab, 100, 30);
+        assert!(screen.contains('✚') && screen.contains("prediction"));
+        lab.on_key(ch('n'));
+        assert!(lab.cache.is_none());
+    }
+}
