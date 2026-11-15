@@ -1,0 +1,348 @@
+//! The course map: modules on the left, the selected module's lessons and
+//! labs on the right, overall progress along the bottom.
+
+use super::{Action, markdown, theme};
+use crate::curriculum::Course;
+use crate::labs;
+use crate::progress::Store;
+use ratatui::Frame;
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Gauge, List, ListItem, ListState, Paragraph, Wrap};
+
+#[derive(Debug, Clone, PartialEq)]
+enum Entry {
+    Chapter(String),
+    Lesson(String),
+    Lab(String),
+}
+
+pub struct Home {
+    module: usize,
+    /// Selected entry index for each module.
+    selected: Vec<usize>,
+    focus_entries: bool,
+}
+
+fn entries(course: &Course, module: usize) -> Vec<Entry> {
+    let mut out = Vec::new();
+    for (ci, ch) in course.modules[module].chapters.iter().enumerate() {
+        out.push(Entry::Chapter(format!("{}.{}  {}", module + 1, ci + 1, ch.title)));
+        out.extend(ch.lessons.iter().map(|l| Entry::Lesson(l.id.clone())));
+        out.extend(ch.labs.iter().map(|l| Entry::Lab(l.clone())));
+    }
+    out
+}
+
+fn first_selectable(list: &[Entry]) -> usize {
+    list.iter().position(|e| !matches!(e, Entry::Chapter(_))).unwrap_or(0)
+}
+
+impl Home {
+    pub fn new(course: &Course, last_lesson: Option<&str>) -> Self {
+        let selected = (0..course.modules.len()).map(|m| first_selectable(&entries(course, m))).collect();
+        let mut home = Home { module: 0, selected, focus_entries: false };
+        if let Some(id) = last_lesson {
+            home.select_lesson(course, id);
+        }
+        home
+    }
+
+    /// Move the cursor onto a lesson (used for "continue" and next/previous).
+    pub fn select_lesson(&mut self, course: &Course, id: &str) {
+        for m in 0..course.modules.len() {
+            if let Some(i) = entries(course, m).iter().position(|e| *e == Entry::Lesson(id.to_string())) {
+                self.module = m;
+                self.selected[m] = i;
+            }
+        }
+    }
+
+    fn move_entry(&mut self, course: &Course, dir: i32) {
+        let list = entries(course, self.module);
+        let mut i = self.selected[self.module] as i32;
+        loop {
+            i += dir;
+            if i < 0 || i >= list.len() as i32 {
+                return;
+            }
+            if !matches!(list[i as usize], Entry::Chapter(_)) {
+                self.selected[self.module] = i as usize;
+                return;
+            }
+        }
+    }
+
+    pub fn on_key(&mut self, key: KeyEvent, course: &Course) -> Action {
+        let modules = course.modules.len();
+        match key.code {
+            KeyCode::Char('q') => return Action::Quit,
+            KeyCode::Char('?') => return Action::Help,
+            KeyCode::Char('c') => {
+                // continue: the first lesson that is not yet complete is found by the caller's store,
+                // so here we simply reopen the selected lesson
+                if let Some(Entry::Lesson(id)) = entries(course, self.module).get(self.selected[self.module]) {
+                    return Action::OpenLesson(id.clone());
+                }
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                if self.focus_entries {
+                    self.move_entry(course, -1)
+                } else {
+                    self.module = (self.module + modules - 1) % modules
+                }
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                if self.focus_entries {
+                    self.move_entry(course, 1)
+                } else {
+                    self.module = (self.module + 1) % modules
+                }
+            }
+            KeyCode::Left | KeyCode::Char('h') | KeyCode::Esc => self.focus_entries = false,
+            KeyCode::Tab => self.focus_entries = !self.focus_entries,
+            KeyCode::Char(c @ '1'..='9') => {
+                let m = c as usize - '1' as usize;
+                if m < modules {
+                    self.module = m;
+                }
+            }
+            KeyCode::Right | KeyCode::Char('l') | KeyCode::Enter => {
+                if !self.focus_entries {
+                    self.focus_entries = true;
+                } else {
+                    match entries(course, self.module).get(self.selected[self.module]) {
+                        Some(Entry::Lesson(id)) => return Action::OpenLesson(id.clone()),
+                        Some(Entry::Lab(id)) => return Action::OpenLab(id.clone()),
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+        Action::None
+    }
+
+    pub fn draw(&mut self, f: &mut Frame, area: Rect, course: &Course, store: &Store, total_missions: usize) {
+        let [head, body, gauge, foot] =
+            Layout::vertical([Constraint::Length(3), Constraint::Min(8), Constraint::Length(3), Constraint::Length(1)])
+                .areas(area);
+        f.render_widget(
+            Paragraph::new(vec![
+                Line::from(vec![
+                    Span::styled(" ML ACADEMY ", theme::selected()),
+                    Span::styled("  from GCSE maths to neural networks, built from scratch", theme::title()),
+                ]),
+                Line::from(Span::styled(
+                    " Read a lesson, practise until it sticks, then experiment in the labs. Everything runs offline.",
+                    theme::dim(),
+                )),
+            ])
+            .block(Block::default().padding(ratatui::widgets::Padding::top(1))),
+            head,
+        );
+
+        let [left, right] = Layout::horizontal([Constraint::Length(44), Constraint::Min(30)]).areas(body);
+
+        // ---- modules
+        let module_items: Vec<ListItem> = course
+            .modules
+            .iter()
+            .map(|m| {
+                let lessons: Vec<_> = m.chapters.iter().flat_map(|c| &c.lessons).collect();
+                let complete = lessons.iter().filter(|l| store.lesson_complete(&l.id, l.problems.len())).count();
+                let pct = if lessons.is_empty() { 0 } else { complete * 100 / lessons.len() };
+                let title: String = m.title.chars().take(30).collect();
+                ListItem::new(Line::from(vec![
+                    Span::styled(format!(" {} ", m.number), Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD)),
+                    Span::raw(format!("{title:<31}")),
+                    Span::styled(format!("{pct:>3}%"), if pct == 100 { Style::new().fg(theme::GOOD) } else { theme::dim() }),
+                ]))
+            })
+            .collect();
+        let mut state = ListState::default().with_selected(Some(self.module));
+        let module_border = if self.focus_entries { theme::dim() } else { theme::accent() };
+        f.render_stateful_widget(
+            List::new(module_items)
+                .block(Block::bordered().title(" Modules ").border_style(module_border))
+                .highlight_style(if self.focus_entries { theme::bold() } else { theme::selected() }),
+            left,
+            &mut state,
+        );
+
+        // ---- entries of the selected module
+        let module = &course.modules[self.module];
+        let list = entries(course, self.module);
+        let blurb = markdown::render(module.blurb, right.width.saturating_sub(4) as usize);
+        let blurb_h = blurb.len() as u16;
+        let entry_border = if self.focus_entries { theme::accent() } else { theme::dim() };
+        let block = Block::bordered().title(format!(" Module {} · {} ", module.number, module.title)).border_style(entry_border);
+        let inner = block.inner(right);
+        f.render_widget(block, right);
+        let [blurb_area, list_area, detail_area] =
+            Layout::vertical([Constraint::Length(blurb_h + 1), Constraint::Min(3), Constraint::Length(3)]).areas(inner);
+        f.render_widget(Paragraph::new(blurb), blurb_area);
+
+        let width = list_area.width as usize;
+        let items: Vec<ListItem> = list
+            .iter()
+            .map(|e| match e {
+                Entry::Chapter(title) => ListItem::new(Line::from(Span::styled(
+                    format!("─ {title} "),
+                    Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD),
+                ))),
+                Entry::Lesson(id) => {
+                    let l = course.lesson(id).expect("entry refers to a real lesson");
+                    let p = store.lesson(id);
+                    let solved = p.map(|p| p.solved.len()).unwrap_or(0);
+                    let (icon, style) = if store.lesson_complete(id, l.problems.len()) {
+                        ("✔", Style::new().fg(theme::GOOD))
+                    } else if p.is_some_and(|p| p.read || !p.solved.is_empty()) {
+                        ("◐", Style::new().fg(theme::HEADING))
+                    } else {
+                        ("○", theme::dim())
+                    };
+                    let score = format!("{solved}/{}", l.problems.len());
+                    let name = format!("{} {}", l.number, l.title);
+                    let name: String = name.chars().take(width.saturating_sub(score.len() + 8)).collect();
+                    let pad = width.saturating_sub(name.chars().count() + score.len() + 7);
+                    ListItem::new(Line::from(vec![
+                        Span::styled(format!("  {icon} "), style),
+                        Span::raw(name),
+                        Span::raw(" ".repeat(pad)),
+                        Span::styled(score, style),
+                    ]))
+                }
+                Entry::Lab(id) => {
+                    let info = labs::info(id);
+                    let title = info.map(|i| i.title).unwrap_or("?");
+                    let total = labs::create(id).map(|l| l.missions().len()).unwrap_or(0);
+                    let done = store.data.labs.get(id).map(|l| l.missions.len()).unwrap_or(0);
+                    let score = format!("{done}/{total} missions");
+                    let name = format!("Lab · {title}");
+                    let pad = width.saturating_sub(name.chars().count() + score.len() + 7);
+                    let style = if done >= total && total > 0 { Style::new().fg(theme::GOOD) } else { Style::new().fg(Color::LightMagenta) };
+                    ListItem::new(Line::from(vec![
+                        Span::styled("  ⚗ ", style),
+                        Span::styled(name, style),
+                        Span::raw(" ".repeat(pad)),
+                        Span::styled(score, style),
+                    ]))
+                }
+            })
+            .collect();
+        let mut entry_state = ListState::default().with_selected(Some(self.selected[self.module]));
+        f.render_stateful_widget(
+            List::new(items).highlight_style(if self.focus_entries { theme::selected() } else { theme::bold() }),
+            list_area,
+            &mut entry_state,
+        );
+
+        // ---- detail line for the highlighted entry
+        let detail = match list.get(self.selected[self.module]) {
+            Some(Entry::Lesson(id)) => {
+                let l = course.lesson(id).expect("entry refers to a real lesson");
+                match store.lesson(id) {
+                    Some(p) => format!(
+                        "{} · {} problems · best session {}/{} · {} session(s) · {} solved",
+                        if p.read { "read ✔" } else { "not finished reading" },
+                        l.problems.len(),
+                        p.best_score,
+                        l.problems.len(),
+                        p.attempts,
+                        p.solved.len()
+                    ),
+                    None => format!("Not started · {} practice problems with hints and worked solutions", l.problems.len()),
+                }
+            }
+            Some(Entry::Lab(id)) => labs::info(id).map(|i| i.blurb.to_string()).unwrap_or_default(),
+            _ => String::new(),
+        };
+        f.render_widget(
+            Paragraph::new(detail).wrap(Wrap { trim: true }).style(theme::dim()).block(Block::default().borders(ratatui::widgets::Borders::TOP).border_style(theme::dim())),
+            detail_area,
+        );
+
+        // ---- overall progress
+        let total_lessons = course.total_lessons();
+        let complete = course.lessons().filter(|l| store.lesson_complete(&l.id, l.problems.len())).count();
+        let (solved, problems) = (store.problems_solved(), course.total_problems());
+        let missions = store.missions_done();
+        let ratio = (complete + solved + missions) as f64 / (total_lessons + problems + total_missions).max(1) as f64;
+        f.render_widget(
+            Gauge::default()
+                .block(Block::bordered().title(" Overall progress ").border_style(theme::dim()))
+                .gauge_style(Style::new().fg(theme::ACCENT).bg(Color::Black))
+                .ratio(ratio.clamp(0.0, 1.0))
+                .label(format!(
+                    "Lessons {complete}/{total_lessons} · Problems {solved}/{problems} · Missions {missions}/{total_missions}"
+                )),
+            gauge,
+        );
+        f.render_widget(
+            Paragraph::new(Span::styled(
+                " ↑↓ move · →/Enter open · ← modules · 1-6 jump to module · ? help · q quit",
+                theme::dim(),
+            )),
+            foot,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testkit::*;
+    use super::*;
+
+    #[test]
+    fn navigation_skips_chapter_headers_and_opens_entries() {
+        let course = Course::load().unwrap();
+        let mut home = Home::new(&course, None);
+        assert_eq!(home.on_key(key(KeyCode::Enter), &course), Action::None, "first Enter focuses the entry list");
+        let first = course.lessons().next().unwrap().id.clone();
+        assert_eq!(home.on_key(key(KeyCode::Enter), &course), Action::OpenLesson(first));
+        // walking down never lands on a chapter header
+        for _ in 0..60 {
+            home.on_key(key(KeyCode::Down), &course);
+            let list = entries(&course, home.module);
+            assert!(!matches!(list[home.selected[home.module]], Entry::Chapter(_)));
+        }
+        for _ in 0..80 {
+            home.on_key(key(KeyCode::Up), &course);
+        }
+        assert_eq!(home.selected[0], first_selectable(&entries(&course, 0)));
+    }
+
+    #[test]
+    fn labs_are_reachable_from_the_map() {
+        let course = Course::load().unwrap();
+        let mut home = Home::new(&course, None);
+        home.on_key(key(KeyCode::Char('6')), &course);
+        home.on_key(key(KeyCode::Enter), &course);
+        let mut opened = Vec::new();
+        for _ in 0..40 {
+            if let Action::OpenLab(id) = home.on_key(key(KeyCode::Enter), &course) {
+                if !opened.contains(&id) {
+                    opened.push(id);
+                }
+            }
+            home.on_key(key(KeyCode::Down), &course);
+        }
+        for lab in ["linreg", "logreg", "mlp"] {
+            assert!(opened.iter().any(|l| l == lab), "capstone lab {lab} not reachable: {opened:?}");
+        }
+    }
+
+    #[test]
+    fn resumes_at_the_last_lesson() {
+        let course = Course::load().unwrap();
+        let target = course.modules[2].chapters[1].lessons[0].id.clone();
+        let mut home = Home::new(&course, Some(&target));
+        assert_eq!(home.module, 2);
+        home.focus_entries = true;
+        assert_eq!(home.on_key(key(KeyCode::Enter), &course), Action::OpenLesson(target));
+        assert_eq!(home.on_key(key(KeyCode::Char('q')), &course), Action::Quit);
+    }
+}
