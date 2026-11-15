@@ -1,0 +1,565 @@
+//! Answer specifications and the validators behind every practice problem.
+
+use super::expr::{self, Expr};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Answer {
+    /// A number, within an absolute tolerance.
+    Num { value: f64, tol: f64 },
+    /// A multiple-choice letter (A, B, C, ...).
+    Choice(char),
+    /// Free text; any of the listed forms is accepted (case/space-insensitive).
+    Text(Vec<String>),
+    /// An algebraic expression, checked for equivalence by sampling.
+    Alg { expr: String, forbid: Vec<String> },
+    /// A simple inequality such as `x > 3`.
+    Ineq { var: char, op: IneqOp, value: f64 },
+    /// A list of numbers: a vector, a coordinate pair or a matrix row by row.
+    List { values: Vec<f64>, tol: f64 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IneqOp {
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl IneqOp {
+    fn flip(self) -> Self {
+        match self {
+            IneqOp::Lt => IneqOp::Gt,
+            IneqOp::Le => IneqOp::Ge,
+            IneqOp::Gt => IneqOp::Lt,
+            IneqOp::Ge => IneqOp::Le,
+        }
+    }
+
+    pub fn symbol(self) -> &'static str {
+        match self {
+            IneqOp::Lt => "<",
+            IneqOp::Le => "<=",
+            IneqOp::Gt => ">",
+            IneqOp::Ge => ">=",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Verdict {
+    Correct,
+    /// Wrong, with an optional nudge about what probably went wrong.
+    Incorrect(Option<String>),
+    /// The input could not be understood; this does not count as an attempt.
+    Invalid(String),
+}
+
+impl Verdict {
+    pub fn is_correct(&self) -> bool {
+        matches!(self, Verdict::Correct)
+    }
+}
+
+const DEFAULT_TOL: f64 = 1e-6;
+
+impl Answer {
+    /// Parse an answer spec from a lesson file, e.g. `num 5/8 ~0.01`.
+    pub fn parse_spec(spec: &str) -> Result<Answer, String> {
+        let spec = spec.trim();
+        let (kind, rest) = spec.split_once(char::is_whitespace).unwrap_or((spec, ""));
+        let rest = rest.trim();
+        match kind {
+            "num" => {
+                let (body, tol) = split_tol(rest)?;
+                let value = expr::eval_str(body).map_err(|e| format!("num '{body}': {e}"))?;
+                if !value.is_finite() {
+                    return Err(format!("num '{body}' is not finite"));
+                }
+                Ok(Answer::Num { value, tol })
+            }
+            "mc" => {
+                let c = rest.chars().next().ok_or("mc needs a letter")?.to_ascii_uppercase();
+                if !c.is_ascii_uppercase() || rest.chars().count() != 1 {
+                    return Err(format!("mc answer must be a single letter, got '{rest}'"));
+                }
+                Ok(Answer::Choice(c))
+            }
+            "text" => {
+                let forms: Vec<String> =
+                    rest.split('|').map(normalize_text).filter(|s| !s.is_empty()).collect();
+                if forms.is_empty() {
+                    return Err("text answer needs at least one accepted form".into());
+                }
+                Ok(Answer::Text(forms))
+            }
+            "alg" => {
+                expr::parse(rest).map_err(|e| format!("alg '{rest}': {e}"))?;
+                Ok(Answer::Alg { expr: rest.to_string(), forbid: vec![] })
+            }
+            "ineq" => {
+                let (var, op, value) = parse_ineq(rest)?;
+                Ok(Answer::Ineq { var, op, value })
+            }
+            "list" => {
+                let (body, tol) = split_tol(rest)?;
+                let values = parse_list(body)?;
+                if values.is_empty() {
+                    return Err("list answer is empty".into());
+                }
+                Ok(Answer::List { values, tol })
+            }
+            other => Err(format!("unknown answer kind '{other}'")),
+        }
+    }
+
+    /// A short hint about the expected input format, shown under the input box.
+    pub fn format_hint(&self) -> &'static str {
+        match self {
+            Answer::Num { .. } => "a number — decimals, fractions (3/4) and sums (2*3+1) all work",
+            Answer::Choice(_) => "type the letter of your choice",
+            Answer::Text(_) => "a short text answer",
+            Answer::Alg { .. } => "an expression, e.g. 3x + 6 or 2(x - 1)  (use ^ for powers)",
+            Answer::Ineq { .. } => "an inequality, e.g. x > 3 or x <= -2",
+            Answer::List { .. } => "numbers separated by commas, e.g. 3, -1  (matrices: row by row)",
+        }
+    }
+
+    /// A human-readable version of the correct answer.
+    pub fn display(&self) -> String {
+        match self {
+            Answer::Num { value, .. } => fmt_num(*value),
+            Answer::Choice(c) => c.to_string(),
+            Answer::Text(forms) => forms[0].clone(),
+            Answer::Alg { expr, .. } => expr.clone(),
+            Answer::Ineq { var, op, value } => format!("{var} {} {}", op.symbol(), fmt_num(*value)),
+            Answer::List { values, .. } => {
+                values.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>().join(", ")
+            }
+        }
+    }
+
+    /// Check a learner's input against this answer.
+    pub fn check(&self, input: &str) -> Verdict {
+        let input = input.trim();
+        if input.is_empty() {
+            return Verdict::Invalid("type an answer first".into());
+        }
+        match self {
+            Answer::Num { value, tol } => match parse_number(input) {
+                Err(e) => Verdict::Invalid(e),
+                Ok(u) => {
+                    if !u.is_finite() {
+                        return Verdict::Invalid("that doesn't evaluate to a finite number".into());
+                    }
+                    if approx(u, *value, *tol) {
+                        Verdict::Correct
+                    } else {
+                        Verdict::Incorrect(num_nudge(u, *value, *tol))
+                    }
+                }
+            },
+            Answer::Choice(c) => {
+                let cleaned: String = input.chars().filter(|ch| ch.is_ascii_alphabetic()).collect();
+                if cleaned.len() != 1 {
+                    return Verdict::Invalid("type a single letter, e.g. B".into());
+                }
+                if cleaned.to_ascii_uppercase().starts_with(*c) {
+                    Verdict::Correct
+                } else {
+                    Verdict::Incorrect(None)
+                }
+            }
+            Answer::Text(forms) => {
+                let n = normalize_text(input);
+                if forms.iter().any(|f| *f == n) { Verdict::Correct } else { Verdict::Incorrect(None) }
+            }
+            Answer::Alg { expr: reference, forbid } => check_alg(reference, forbid, input),
+            Answer::Ineq { var, op, value } => match parse_ineq(input) {
+                Err(e) => Verdict::Invalid(e),
+                Ok((v, o, x)) => {
+                    if v != *var {
+                        return Verdict::Incorrect(Some(format!("the answer should be about {var}")));
+                    }
+                    if o == *op && approx(x, *value, DEFAULT_TOL) {
+                        Verdict::Correct
+                    } else if approx(x, *value, DEFAULT_TOL) {
+                        Verdict::Incorrect(Some(
+                            "right boundary number — check the direction and whether it is strict".into(),
+                        ))
+                    } else {
+                        Verdict::Incorrect(None)
+                    }
+                }
+            },
+            Answer::List { values, tol } => match parse_list(input) {
+                Err(e) => Verdict::Invalid(e),
+                Ok(u) => {
+                    if u.len() != values.len() {
+                        return Verdict::Incorrect(Some(format!(
+                            "expected {} number(s), you gave {}",
+                            values.len(),
+                            u.len()
+                        )));
+                    }
+                    if u.iter().zip(values).all(|(a, b)| approx(*a, *b, *tol)) {
+                        Verdict::Correct
+                    } else {
+                        let right = u.iter().zip(values).filter(|(a, b)| approx(**a, **b, *tol)).count();
+                        Verdict::Incorrect(Some(format!("{right} of {} entries are right", values.len())))
+                    }
+                }
+            },
+        }
+    }
+}
+
+fn split_tol(rest: &str) -> Result<(&str, f64), String> {
+    match rest.split_once('~') {
+        Some((body, tol)) => {
+            let tol = expr::eval_str(tol).map_err(|e| format!("tolerance '{tol}': {e}"))?;
+            Ok((body.trim(), tol.abs()))
+        }
+        None => Ok((rest, DEFAULT_TOL)),
+    }
+}
+
+fn approx(u: f64, value: f64, tol: f64) -> bool {
+    (u - value).abs() <= tol.max(1e-9 * value.abs())
+}
+
+fn num_nudge(u: f64, value: f64, tol: f64) -> Option<String> {
+    let t = tol.max(1e-9);
+    if value != 0.0 && approx(-u, value, t) {
+        return Some("right size, wrong sign".into());
+    }
+    if value != 0.0 && (approx(u * 100.0, value, t * 100.0) || approx(u / 100.0, value, t)) {
+        return Some("out by a factor of 100 — percentage or decimal?".into());
+    }
+    if value != 0.0 && u != 0.0 && approx(1.0 / u, value, t) {
+        return Some("that looks upside-down (the reciprocal)".into());
+    }
+    if value != 0.0 && ((u - value) / value).abs() < 0.02 {
+        return Some("very close — check your rounding".into());
+    }
+    None
+}
+
+/// Lower-case, strip whitespace and trailing full stops.
+pub fn normalize_text(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(|c| c.to_lowercase())
+        .collect::<String>()
+        .trim_end_matches('.')
+        .to_string()
+}
+
+/// Take the right-hand side if the learner typed something like `x = 5`.
+fn strip_assignment(s: &str) -> &str {
+    match s.rfind('=') {
+        Some(i) if !s[..i].ends_with(['<', '>', '!']) => s[i + 1..].trim(),
+        _ => s,
+    }
+}
+
+/// Parse a learner's numeric input: tolerant of `£`, `%`, thousands commas,
+/// `x = ...` prefixes, mixed numbers (`1 1/2`) and `3.2 x 10^5`.
+pub fn parse_number(input: &str) -> Result<f64, String> {
+    let s = strip_assignment(input.trim());
+    let mut cleaned = String::new();
+    let chars: Vec<char> = s.chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
+        match c {
+            '£' | '$' | '%' | '°' => {}
+            ',' => {}
+            'x' | 'X' => {
+                // "3.2 x 10^5" — an x directly before a 10 means "times"
+                let rest: String = chars[i + 1..].iter().filter(|c| !c.is_whitespace()).collect();
+                if rest.starts_with("10") { cleaned.push('*') } else { cleaned.push(c) }
+            }
+            _ => cleaned.push(c),
+        }
+    }
+    let cleaned = cleaned.trim();
+    // mixed number: "1 1/2" or "-2 3/4"
+    let parts: Vec<&str> = cleaned.split_whitespace().collect();
+    if parts.len() == 2 && parts[1].contains('/') {
+        let whole_ok = parts[0].trim_start_matches('-').chars().all(|c| c.is_ascii_digit());
+        let frac: Vec<&str> = parts[1].split('/').collect();
+        let frac_ok = frac.len() == 2
+            && frac.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+        if whole_ok && frac_ok && !parts[0].trim_start_matches('-').is_empty() {
+            let whole: f64 = parts[0].parse().map_err(|_| "I can't read that number".to_string())?;
+            let n: f64 = frac[0].parse().unwrap_or(0.0);
+            let d: f64 = frac[1].parse().unwrap_or(1.0);
+            let sign = if parts[0].starts_with('-') { -1.0 } else { 1.0 };
+            return Ok(whole + sign * n / d);
+        }
+    }
+    expr::eval_str(cleaned).map_err(|e| format!("I couldn't read that as a number ({e})"))
+}
+
+fn parse_list(input: &str) -> Result<Vec<f64>, String> {
+    let s = strip_assignment(input.trim());
+    let cleaned: String = s
+        .chars()
+        .map(|c| match c {
+            '(' | ')' | '[' | ']' | '{' | '}' | '|' => ' ',
+            ';' | '\n' => ',',
+            c => c,
+        })
+        .collect();
+    let pieces: Vec<&str> = if cleaned.contains(',') {
+        cleaned.split(',').collect()
+    } else {
+        cleaned.split_whitespace().collect()
+    };
+    let mut out = Vec::new();
+    for p in pieces {
+        let p = p.trim();
+        if p.is_empty() {
+            continue;
+        }
+        out.push(expr::eval_str(p).map_err(|e| format!("I couldn't read '{p}' ({e})"))?);
+    }
+    if out.is_empty() {
+        return Err("type numbers separated by commas".into());
+    }
+    Ok(out)
+}
+
+fn parse_ineq(input: &str) -> Result<(char, IneqOp, f64), String> {
+    let s: String = input.replace('≥', ">=").replace('≤', "<=").replace("=>", ">=").replace("=<", "<=");
+    let (idx, op, len) = [(">=", IneqOp::Ge), ("<=", IneqOp::Le), (">", IneqOp::Gt), ("<", IneqOp::Lt)]
+        .iter()
+        .filter_map(|(sym, op)| s.find(sym).map(|i| (i, *op, sym.len())))
+        .min_by_key(|(i, _, len)| (*i, usize::MAX - *len))
+        .ok_or_else(|| "write an inequality using <, >, <= or >=".to_string())?;
+    let (lhs, rhs) = (s[..idx].trim(), s[idx + len..].trim());
+    if rhs.contains(['<', '>']) {
+        return Err("give a single inequality, e.g. x > 3".into());
+    }
+    let is_var = |t: &str| t.chars().count() == 1 && t.chars().all(|c| c.is_ascii_alphabetic());
+    if is_var(lhs) {
+        let v = expr::eval_str(rhs).map_err(|e| format!("I couldn't read '{rhs}' ({e})"))?;
+        Ok((lhs.chars().next().unwrap().to_ascii_lowercase(), op, v))
+    } else if is_var(rhs) {
+        let v = expr::eval_str(lhs).map_err(|e| format!("I couldn't read '{lhs}' ({e})"))?;
+        Ok((rhs.chars().next().unwrap().to_ascii_lowercase(), op.flip(), v))
+    } else {
+        Err("put the letter on one side and a number on the other, e.g. x > 3".into())
+    }
+}
+
+/// Deterministic sample value for variable `c` at sample index `k`.
+fn sample_value(c: char, k: usize) -> f64 {
+    let seed = (c as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add((k as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03));
+    let mut z = seed ^ (seed >> 31);
+    z = z.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z ^= z >> 29;
+    let unit = (z >> 11) as f64 / (1u64 << 53) as f64; // [0, 1)
+    let magnitude = 0.6 + 2.2 * unit;
+    if k >= 4 && (z & 1) == 1 { -magnitude } else { magnitude }
+}
+
+fn eval_at(e: &Expr, k: usize) -> Option<f64> {
+    expr::eval(e, &|c| Some(sample_value(c, k))).ok().filter(|v| v.is_finite())
+}
+
+/// Are two expressions equal for all sampled values of their variables?
+pub fn equivalent(a: &Expr, b: &Expr) -> bool {
+    let mut compared = 0;
+    for k in 0..8 {
+        match (eval_at(a, k), eval_at(b, k)) {
+            (Some(x), Some(y)) => {
+                if (x - y).abs() > 1e-6 * x.abs().max(1.0) {
+                    return false;
+                }
+                compared += 1;
+            }
+            (None, None) => {}
+            _ => return false,
+        }
+    }
+    compared >= 3
+}
+
+fn check_alg(reference: &str, forbid: &[String], input: &str) -> Verdict {
+    let body = strip_assignment(input);
+    let user = match expr::parse(body) {
+        Ok(e) => e,
+        Err(e) => return Verdict::Invalid(format!("I couldn't read that expression ({e})")),
+    };
+    let reference = match expr::parse(reference) {
+        Ok(e) => e,
+        Err(e) => return Verdict::Invalid(format!("internal error in reference answer: {e}")),
+    };
+    let extra: Vec<char> =
+        expr::variables(&user).into_iter().filter(|v| !expr::variables(&reference).contains(v)).collect();
+    if !equivalent(&user, &reference) {
+        return Verdict::Incorrect(
+            extra.first().map(|v| format!("the answer shouldn't contain the letter '{v}'")),
+        );
+    }
+    let n = normalize_text(body);
+    if forbid.iter().any(|f| normalize_text(f) == n) {
+        return Verdict::Incorrect(Some("that is equivalent, but it isn't in the form asked for".into()));
+    }
+    Verdict::Correct
+}
+
+/// Format a number without trailing noise: 5, 0.625, 1.3333, 3.2e-7.
+pub fn fmt_num(v: f64) -> String {
+    if !v.is_finite() {
+        return format!("{v}");
+    }
+    if v == 0.0 {
+        return "0".into();
+    }
+    let a = v.abs();
+    if !(1e-4..1e9).contains(&a) {
+        return format!("{v:.3e}");
+    }
+    if (v - v.round()).abs() < 1e-9 {
+        return format!("{}", v.round() as i64);
+    }
+    let s = format!("{v:.4}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spec(s: &str) -> Answer {
+        Answer::parse_spec(s).unwrap_or_else(|e| panic!("{s}: {e}"))
+    }
+
+    #[test]
+    fn numeric_answers_accept_equivalent_forms() {
+        let a = spec("num 5/8");
+        for ok in ["5/8", "0.625", "10/16", " .625 ", "x = 5/8", "62.5/100"] {
+            assert!(a.check(ok).is_correct(), "{ok}");
+        }
+        assert!(!a.check("0.63").is_correct());
+        assert!(matches!(a.check("five eighths"), Verdict::Invalid(_)));
+        assert!(matches!(a.check(""), Verdict::Invalid(_)));
+    }
+
+    #[test]
+    fn numeric_tolerance_and_units() {
+        let a = spec("num 3.14159 ~0.006");
+        assert!(a.check("3.14").is_correct());
+        assert!(a.check("3.142").is_correct());
+        assert!(!a.check("3.2").is_correct());
+        let pct = spec("num 35");
+        assert!(pct.check("35%").is_correct());
+        let money = spec("num 1200");
+        assert!(money.check("£1,200").is_correct());
+        let sf = spec("num 3.2e5");
+        assert!(sf.check("3.2 x 10^5").is_correct());
+        assert!(sf.check("3.2×10^5").is_correct());
+        assert!(sf.check("320000").is_correct());
+        let mixed = spec("num 1.5");
+        assert!(mixed.check("1 1/2").is_correct());
+        assert!(spec("num -2.75").check("-2 3/4").is_correct());
+    }
+
+    #[test]
+    fn numeric_nudges() {
+        let a = spec("num 0.35");
+        assert_eq!(a.check("-0.35"), Verdict::Incorrect(Some("right size, wrong sign".into())));
+        assert!(matches!(a.check("35"), Verdict::Incorrect(Some(m)) if m.contains("factor of 100")));
+        let b = spec("num 4");
+        assert!(matches!(b.check("0.25"), Verdict::Incorrect(Some(m)) if m.contains("upside-down")));
+    }
+
+    #[test]
+    fn multiple_choice() {
+        let a = spec("mc B");
+        assert!(a.check("b").is_correct());
+        assert!(a.check("(B)").is_correct());
+        assert!(!a.check("C").is_correct());
+        assert!(matches!(a.check("BC"), Verdict::Invalid(_)));
+        assert!(Answer::parse_spec("mc 12").is_err());
+    }
+
+    #[test]
+    fn text_answers() {
+        let a = spec("text Overfitting | over-fitting");
+        assert!(a.check("overfitting").is_correct());
+        assert!(a.check(" Over-Fitting. ").is_correct());
+        assert!(!a.check("underfitting").is_correct());
+    }
+
+    #[test]
+    fn algebra_equivalence() {
+        let a = spec("alg 3x + 6");
+        for ok in ["3x+6", "6 + 3x", "3(x+2)", "y = 3*x + 6", "(6x + 12)/2"] {
+            assert!(a.check(ok).is_correct(), "{ok}");
+        }
+        assert!(!a.check("3x + 5").is_correct());
+        assert!(!a.check("3y + 6").is_correct());
+        assert!(matches!(a.check("3x +"), Verdict::Invalid(_)));
+
+        let simp = Answer::Alg { expr: "3x + 6".into(), forbid: vec!["3(x+2)".into()] };
+        assert!(simp.check("3x + 6").is_correct());
+        assert!(matches!(simp.check("3 (x + 2)"), Verdict::Incorrect(Some(_))));
+
+        let rearr = spec("alg (y - c)/m");
+        assert!(rearr.check("x = (y-c)/m").is_correct());
+        assert!(rearr.check("y/m - c/m").is_correct());
+        assert!(!rearr.check("(y+c)/m").is_correct());
+
+        let powers = spec("alg x^5");
+        assert!(powers.check("x^2 * x^3").is_correct());
+        assert!(!powers.check("x^6").is_correct());
+    }
+
+    #[test]
+    fn inequalities() {
+        let a = spec("ineq x > 3");
+        assert!(a.check("x>3").is_correct());
+        assert!(a.check("3 < x").is_correct());
+        assert!(a.check("x > 6/2").is_correct());
+        assert!(!a.check("x >= 3").is_correct());
+        assert!(!a.check("x < 3").is_correct());
+        assert!(!a.check("x > 4").is_correct());
+        let b = spec("ineq x <= -2");
+        assert!(b.check("x ≤ -2").is_correct());
+        assert!(b.check("-2 >= x").is_correct());
+        assert!(matches!(b.check("-2"), Verdict::Invalid(_)));
+    }
+
+    #[test]
+    fn lists_vectors_and_matrices() {
+        let a = spec("list 3, -1");
+        for ok in ["3, -1", "(3, -1)", "[3 -1]", "3,-1", "6/2, -1"] {
+            assert!(a.check(ok).is_correct(), "{ok}");
+        }
+        assert!(!a.check("3, 1").is_correct());
+        assert!(!a.check("3").is_correct());
+        let m = spec("list 1, 2, 3, 4");
+        assert!(m.check("1, 2; 3, 4").is_correct());
+        assert!(m.check("[[1,2],[3,4]]").is_correct());
+        let t = spec("list 0.71, 0.71 ~0.01");
+        assert!(t.check("0.707, 0.707").is_correct());
+    }
+
+    #[test]
+    fn every_answer_accepts_its_own_display() {
+        for s in ["num 5/8", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 2.5", "list 1, 2.5, -3"] {
+            let a = spec(s);
+            assert!(a.check(&a.display()).is_correct(), "{s} -> {}", a.display());
+        }
+    }
+
+    #[test]
+    fn number_formatting() {
+        assert_eq!(fmt_num(5.0), "5");
+        assert_eq!(fmt_num(0.625), "0.625");
+        assert_eq!(fmt_num(-1.0 / 3.0), "-0.3333");
+        assert_eq!(fmt_num(0.0), "0");
+    }
+}
