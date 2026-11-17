@@ -217,6 +217,11 @@ cargo build --release
 ./target/release/ml-academy --selftest
 ```
 
+Every screen (course map, lessons, practice, search, glossary, bookmarks and
+each lab) is also kept as a text snapshot in `tests/snapshots/`, in both colour
+skins. If a change alters a screen on purpose, update them with
+`UPDATE_SNAPSHOTS=1 cargo test snapshots` and review the diff.
+
 Everything a learner types goes through the expression parser and the answer
 checkers, which must never panic or hang. `tests/robustness.rs` throws a few
 thousand random and mutated inputs at them on every `cargo test`
