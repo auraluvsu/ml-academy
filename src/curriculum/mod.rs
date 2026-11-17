@@ -242,7 +242,7 @@ mod tests {
                         Answer::Text(_) => "definitely-not-the-answer".to_string(),
                         Answer::Alg { expr, .. } => format!("({expr}) + 1.37"),
                         Answer::Ineq { var, op, value } => format!("{var} {} {}", op.symbol(), value + 7.5),
-                        Answer::List { values, .. } => {
+                        Answer::List { values, .. } | Answer::Vector { values, .. } => {
                             values.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", ")
                         }
                     };

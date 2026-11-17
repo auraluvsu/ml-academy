@@ -16,6 +16,8 @@ pub enum Answer {
     Ineq { var: char, op: IneqOp, value: f64 },
     /// A list of numbers: a vector, a coordinate pair or a matrix row by row.
     List { values: Vec<f64>, tol: f64 },
+    /// A vector, written `(1, -2, 3)` or `[1, -2, 3]`.
+    Vector { values: Vec<f64>, tol: f64 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +111,11 @@ impl Answer {
                 }
                 Ok(Answer::List { values, tol })
             }
+            "vec" => {
+                let (body, tol) = split_tol(rest)?;
+                let values = parse_list(body)?;
+                Ok(Answer::Vector { values, tol })
+            }
             other => Err(format!("unknown answer kind '{other}'")),
         }
     }
@@ -122,6 +129,7 @@ impl Answer {
             Answer::Alg { .. } => "an expression, e.g. 3x + 6 or 2(x - 1)  (use ^ for powers)",
             Answer::Ineq { .. } => "an inequality, e.g. x > 3 or x <= -2",
             Answer::List { .. } => "numbers separated by commas, e.g. 3, -1  (matrices: row by row)",
+            Answer::Vector { .. } => "a vector, e.g. (3, -1, 2)",
         }
     }
 
@@ -136,6 +144,9 @@ impl Answer {
             Answer::List { values, .. } => {
                 values.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>().join(", ")
             }
+            Answer::Vector { values, .. } => {
+                format!("({})", values.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>().join(", "))
+            }
         }
     }
 
@@ -145,6 +156,9 @@ impl Answer {
         match self {
             Answer::Num { value, .. } => format!("{value}"),
             Answer::List { values, .. } => values.iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(", "),
+            Answer::Vector { values, .. } => {
+                format!("({})", values.iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(", "))
+            }
             Answer::Ineq { var, op, value } => format!("{var} {} {value}", op.symbol()),
             other => other.display(),
         }
@@ -221,8 +235,41 @@ impl Answer {
                     }
                 }
             },
+            Answer::Vector { values, tol } => match parse_list(input) {
+                Err(e) => Verdict::Invalid(e),
+                Ok(u) => check_vector(values, *tol, &u),
+            },
         }
     }
+}
+
+fn check_vector(expected: &[f64], tol: f64, u: &[f64]) -> Verdict {
+    if u.len() != expected.len() {
+        return Verdict::Incorrect(Some(format!(
+            "expected a vector with {} components, you gave {}",
+            expected.len(),
+            u.len()
+        )));
+    }
+    let matches = |k: f64| u.iter().zip(expected).all(|(a, b)| approx(*a, k * b, tol));
+    if matches(1.0) {
+        return Verdict::Correct;
+    }
+    if matches(-1.0) {
+        return Verdict::Incorrect(Some("right size, opposite direction — every sign is flipped".into()));
+    }
+    // a non-zero multiple: same direction, wrong length
+    if let Some((a, b)) = u.iter().zip(expected).find(|(_, b)| b.abs() > 1e-9) {
+        let k = a / b;
+        if k.abs() > 1e-9 && matches(k) {
+            return Verdict::Incorrect(Some(format!(
+                "parallel to the answer but {} times as long",
+                fmt_num(k)
+            )));
+        }
+    }
+    let right = u.iter().zip(expected).filter(|(a, b)| approx(**a, **b, tol)).count();
+    Verdict::Incorrect(Some(format!("{right} of {} components are right", expected.len())))
 }
 
 fn split_tol(rest: &str) -> Result<(&str, f64), String> {
@@ -559,8 +606,24 @@ mod tests {
     }
 
     #[test]
+    fn vectors() {
+        let a = spec("vec 3, -1, 2");
+        for ok in ["(3, -1, 2)", "[3, -1, 2]", "3, -1, 2", "v = (6/2, -1, 2)", "(3 -1 2)"] {
+            assert!(a.check(ok).is_correct(), "{ok}");
+        }
+        assert_eq!(a.display(), "(3, -1, 2)");
+        assert!(matches!(a.check("(3, -1)"), Verdict::Incorrect(Some(m)) if m.contains("3 components")));
+        assert!(matches!(a.check("(-3, 1, -2)"), Verdict::Incorrect(Some(m)) if m.contains("opposite")));
+        assert!(matches!(a.check("(6, -2, 4)"), Verdict::Incorrect(Some(m)) if m.contains("2 times as long")));
+        assert!(matches!(a.check("(3, 1, 2)"), Verdict::Incorrect(Some(m)) if m.contains("2 of 3")));
+        assert!(matches!(a.check("(3, x, 2)"), Verdict::Invalid(_)));
+        let unit = spec("vec 0.6, 0.8 ~0.01");
+        assert!(unit.check("(0.6, 0.8)").is_correct());
+    }
+
+    #[test]
     fn every_answer_accepts_its_own_display() {
-        for s in ["num 5/8", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 2.5", "list 1, 2.5, -3"] {
+        for s in ["num 5/8", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 2.5", "list 1, 2.5, -3", "vec 1, -2"] {
             let a = spec(s);
             assert!(a.check(&a.display()).is_correct(), "{s} -> {}", a.display());
         }
@@ -568,7 +631,7 @@ mod tests {
 
     #[test]
     fn every_answer_accepts_its_canonical_input() {
-        for s in ["num 1/3", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 1/3", "list 1/3, 2.5, -3"] {
+        for s in ["num 1/3", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 1/3", "list 1/3, 2.5, -3", "vec 1/3, 0"] {
             let a = spec(s);
             assert!(a.check(&a.canonical_input()).is_correct(), "{s} -> {}", a.canonical_input());
         }
