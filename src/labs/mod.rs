@@ -91,14 +91,14 @@ pub const LABS: &[LabInfo] = &[
         title: "k-Nearest Neighbours Lab",
         blurb: "Move a query point and change k; watch the vote and the decision regions change.",
         keys: "n new data",
-        guide: "The white ✚ is a new point to classify. Its k nearest training points (ringed) vote; the majority wins.\n\nThe background shows the prediction for every possible position. With k = 1 it is jagged — it memorises every stray point (overfitting). Larger k smooths the regions; very large k blurs real structure away (underfitting).\n\nCompare training accuracy with validation accuracy (hollow points were held back) to pick a good k.",
+        guide: "The white ✚ is a new point to classify. Its k nearest training points (shown in white, in their class's shape) vote; the majority wins.\n\nThe background shows the prediction for every possible position. With k = 1 it is jagged — it memorises every stray point (overfitting). Larger k smooths the regions; very large k blurs real structure away (underfitting).\n\nCompare training accuracy with validation accuracy (hollow points were held back) to pick a good k.",
     },
     LabInfo {
         id: "kmeans",
         title: "k-Means Clustering Lab",
         blurb: "Step through assign-and-update and watch centroids find the clusters.",
         keys: "s step · space run/pause · r re-seed centroids · n new data",
-        guide: "No labels here: the algorithm must discover the groups.\n\nPress s repeatedly. Assign: every point takes the colour of its nearest centroid (✚). Update: every centroid jumps to the mean of its points. Repeat until nothing changes.\n\nThe inertia (total squared distance to centroids) can only go down. Press r for a different random start — sometimes k-means settles in a worse arrangement. The elbow table shows how inertia falls as k grows.",
+        guide: "No labels here: the algorithm must discover the groups.\n\nPress s repeatedly. Assign: every point takes the colour and shape of its nearest centroid (✚). Update: every centroid jumps to the mean of its points. Repeat until nothing changes.\n\nThe inertia (total squared distance to centroids) can only go down. Press r for a different random start — sometimes k-means settles in a worse arrangement. The elbow table shows how inertia falls as k grows.",
     },
     LabInfo {
         id: "tree",

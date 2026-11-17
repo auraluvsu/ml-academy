@@ -62,8 +62,9 @@ pub const JADE_CLASS_BG: [(u8, u8, u8); 6] =
 /// Marker shapes, one per class, so classes differ in shape as well as
 /// colour. Training points use the filled shapes, held-out points the
 /// hollow ones.
-pub const CLASS_MARKERS: [char; 6] = ['●', '▲', '■', '◆', '★', '✚'];
-pub const CLASS_MARKERS_HOLLOW: [char; 6] = ['○', '△', '□', '◇', '☆', '✛'];
+/// (`✚` is left for centroids and query points.)
+pub const CLASS_MARKERS: [char; 6] = ['●', '▲', '■', '◆', '★', '▼'];
+pub const CLASS_MARKERS_HOLLOW: [char; 6] = ['○', '△', '□', '◇', '☆', '▽'];
 
 pub fn class_fg_for(skin: Skin, i: usize) -> (u8, u8, u8) {
     match skin {
