@@ -16,6 +16,8 @@ executable. There are two front-ends over the same course:
   loss curves and decision boundaries update live
 - **Search and a glossary**: `/` finds any lesson or practice question, `g`
   lists 63 key terms with one-line definitions and links to their lessons
+- **Bookmarks and notes**: in a lesson, `m` bookmarks it and `e` keeps a note
+  on it; `m` on the course map lists your bookmarks
 - **Three capstone models in pure Rust**: a linear regressor, a logistic
   classifier and a multi-layer perceptron with hand-written backpropagation
 
