@@ -98,6 +98,12 @@ pub struct StatsView {
     selected: usize,
 }
 
+impl Default for StatsView {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl StatsView {
     pub fn new() -> Self {
         StatsView { selected: 0 }

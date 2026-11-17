@@ -113,10 +113,10 @@ impl Lab for DescentLab {
             KeyCode::Char('s') => self.step(),
             KeyCode::Char('r') => self.reset(),
             _ => {
-                if let Some(changed) = self.params.handle_key(key) {
-                    if changed != "lr" {
-                        self.reset();
-                    }
+                if let Some(changed) = self.params.handle_key(key)
+                    && changed != "lr"
+                {
+                    self.reset();
                 }
             }
         }
@@ -127,7 +127,7 @@ impl Lab for DescentLab {
             return false;
         }
         self.frame += 1;
-        if self.frame % 3 == 0 {
+        if self.frame.is_multiple_of(3) {
             self.step();
             return true;
         }

@@ -183,10 +183,10 @@ impl Gui {
         }
         self.settings.zoom = self.zoom;
         // (the smoke test's path is in its own temporary directory)
-        if let Err(e) = self.settings.save(&self.settings_path) {
-            if self.smoke_test {
-                self.error = Some(format!("could not save the window settings: {e}"));
-            }
+        if let Err(e) = self.settings.save(&self.settings_path)
+            && self.smoke_test
+        {
+            self.error = Some(format!("could not save the window settings: {e}"));
         }
     }
 
@@ -287,10 +287,10 @@ impl Gui {
 
 impl ApplicationHandler for Gui {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_none() {
-            if let Err(e) = self.create_window(event_loop) {
-                self.fail(event_loop, e);
-            }
+        if self.window.is_none()
+            && let Err(e) = self.create_window(event_loop)
+        {
+            self.fail(event_loop, e);
         }
     }
 
@@ -339,10 +339,10 @@ impl ApplicationHandler for Gui {
             self.finish(event_loop);
             return;
         }
-        if std::mem::take(&mut self.dirty) {
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
+        if std::mem::take(&mut self.dirty)
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
         }
         event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_tick));
     }

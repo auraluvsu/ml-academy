@@ -282,7 +282,7 @@ fn draw_geometric(frame: &mut Frame, c: char, x: i32, y: i32, w: i32, h: i32, st
         return true;
     }
     match code {
-        0x2571 | 0x2572 | 0x2573 => {
+        0x2571..=0x2573 => {
             let half = stroke as f32 * 0.5 + 0.2;
             let (l, r, t, b) = (x as f32, (x + w) as f32, y as f32, (y + h) as f32);
             if code != 0x2572 {

@@ -198,10 +198,8 @@ impl PracticeView {
                 KeyCode::Backspace => {
                     self.input.pop();
                 }
-                KeyCode::Char(c) if !ctrl => {
-                    if self.input.chars().count() < 80 {
-                        self.input.push(c);
-                    }
+                KeyCode::Char(c) if !ctrl && self.input.chars().count() < 80 => {
+                    self.input.push(c);
                 }
                 _ => {}
             },
@@ -412,7 +410,7 @@ impl PracticeView {
         let score = self.score();
         let credit = self.credit();
         let hints: usize = self.results.iter().zip(&self.hints_used).filter(|(r, _)| **r == Some(true)).map(|(_, h)| h).sum();
-        let pct = if total == 0 { 0 } else { score * 100 / total };
+        let pct = (score * 100).checked_div(total).unwrap_or(0);
         let credit_pct = if total == 0 { 0.0 } else { credit * 100.0 / total as f64 };
         let (verdict, color) = match pct {
             100 if hints == 0 => ("Perfect — every problem solved without hints or the solution.", theme::GOOD),

@@ -162,7 +162,7 @@ impl MlpLab {
         } else {
             50
         };
-        if self.epoch % every == 0 {
+        if self.epoch.is_multiple_of(every) {
             self.log.push(format!("epoch {:>5}  loss {loss:.4}  acc {:>3.0}%", self.epoch, 100.0 * tr));
             if self.log.len() > 50 {
                 self.log.remove(0);

@@ -334,10 +334,10 @@ mod tests {
         home.on_key(key(KeyCode::Enter), &course);
         let mut opened = Vec::new();
         for _ in 0..40 {
-            if let Action::OpenLab(id) = home.on_key(key(KeyCode::Enter), &course) {
-                if !opened.contains(&id) {
-                    opened.push(id);
-                }
+            if let Action::OpenLab(id) = home.on_key(key(KeyCode::Enter), &course)
+                && !opened.contains(&id)
+            {
+                opened.push(id);
             }
             home.on_key(key(KeyCode::Down), &course);
         }

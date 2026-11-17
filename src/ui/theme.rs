@@ -305,7 +305,8 @@ mod tests {
     #[test]
     fn colour_blind_safe() {
         // (palette, minimum ΔE between the first 2, the first 3, and all 6)
-        let checks: [(&str, &[(u8, u8, u8)], [f64; 3]); 4] = [
+        type Check<'a> = (&'a str, &'a [(u8, u8, u8)], [f64; 3]);
+        let checks: [Check; 4] = [
             ("classic points", &CLASS_FG, [80.0, 30.0, 15.0]),
             ("jade points", &JADE_CLASS_FG, [50.0, 40.0, 15.0]),
             ("classic regions", &CLASS_BG, [40.0, 15.0, 8.0]),

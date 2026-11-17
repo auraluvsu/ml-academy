@@ -203,7 +203,7 @@ impl Answer {
             Answer::Vector { values, .. } => {
                 format!("({})", values.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>().join(", "))
             }
-            Answer::Matrix { rows, .. } => fmt_matrix(rows, |v| fmt_num(v)),
+            Answer::Matrix { rows, .. } => fmt_matrix(rows, fmt_num),
             Answer::Set { values, .. } => {
                 format!("{{{}}}", values.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>().join(", "))
             }
@@ -255,7 +255,7 @@ impl Answer {
             }
             Answer::Text(forms) => {
                 let n = normalize_text(input);
-                if forms.iter().any(|f| *f == n) { Verdict::Correct } else { Verdict::Incorrect(None) }
+                if forms.contains(&n) { Verdict::Correct } else { Verdict::Incorrect(None) }
             }
             Answer::Alg { expr: reference, forbid } => check_alg(reference, forbid, input),
             Answer::Ineq { var, op, value } => match parse_ineq(input) {

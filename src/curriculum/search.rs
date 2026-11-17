@@ -59,7 +59,7 @@ pub fn search(course: &Course, query: &str) -> Vec<Hit> {
         };
         hits.push(Hit { lesson: lesson.id.clone(), place, snippet: snippet(text, first, 70), score });
     }
-    hits.sort_by(|a, b| b.score.cmp(&a.score)); // stable: ties stay in course order
+    hits.sort_by_key(|h| std::cmp::Reverse(h.score)); // stable: ties stay in course order
     hits.truncate(MAX_HITS);
     hits
 }

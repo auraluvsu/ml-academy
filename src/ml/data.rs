@@ -15,6 +15,10 @@ impl Labeled {
         self.x.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.x.is_empty()
+    }
+
     fn push(&mut self, x: Vec<f64>, y: usize) {
         self.x.push(x);
         self.y.push(y);

@@ -256,10 +256,8 @@ fn data_dir(overridden: Option<PathBuf>, appdata: Option<PathBuf>, home: Option<
     if let Some(dir) = overridden {
         return dir;
     }
-    if windows {
-        if let Some(dir) = appdata {
-            return dir.join("ml-academy");
-        }
+    if windows && let Some(dir) = appdata {
+        return dir.join("ml-academy");
     }
     home.unwrap_or_else(|| PathBuf::from(".")).join(".local").join("share").join("ml-academy")
 }
