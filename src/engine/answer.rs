@@ -139,6 +139,17 @@ impl Answer {
         }
     }
 
+    /// An input the validator must accept, at full precision (unlike
+    /// `display`, which rounds for people). Used by the self-tests.
+    pub fn canonical_input(&self) -> String {
+        match self {
+            Answer::Num { value, .. } => format!("{value}"),
+            Answer::List { values, .. } => values.iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(", "),
+            Answer::Ineq { var, op, value } => format!("{var} {} {value}", op.symbol()),
+            other => other.display(),
+        }
+    }
+
     /// Check a learner's input against this answer.
     pub fn check(&self, input: &str) -> Verdict {
         let input = input.trim();
@@ -552,6 +563,14 @@ mod tests {
         for s in ["num 5/8", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 2.5", "list 1, 2.5, -3"] {
             let a = spec(s);
             assert!(a.check(&a.display()).is_correct(), "{s} -> {}", a.display());
+        }
+    }
+
+    #[test]
+    fn every_answer_accepts_its_canonical_input() {
+        for s in ["num 1/3", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 1/3", "list 1/3, 2.5, -3"] {
+            let a = spec(s);
+            assert!(a.check(&a.canonical_input()).is_correct(), "{s} -> {}", a.canonical_input());
         }
     }
 

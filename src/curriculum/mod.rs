@@ -227,14 +227,7 @@ mod tests {
         for l in course().lessons() {
             for (i, p) in l.problems.iter().enumerate() {
                 for part in &p.parts {
-                    let input = match &part.answer {
-                        Answer::Num { value, .. } => format!("{value}"),
-                        Answer::List { values, .. } => {
-                            values.iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(", ")
-                        }
-                        Answer::Ineq { var, op, value } => format!("{var} {} {value}", op.symbol()),
-                        other => other.display(),
-                    };
+                    let input = part.answer.canonical_input();
                     assert_eq!(
                         part.answer.check(&input),
                         Verdict::Correct,

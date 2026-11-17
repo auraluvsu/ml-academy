@@ -421,13 +421,9 @@ impl PracticeView {
 mod tests {
     use super::super::testkit::*;
     use super::*;
-    use crate::engine::answer::Answer;
 
     fn correct(part: &crate::curriculum::Part) -> String {
-        match &part.answer {
-            Answer::Num { value, .. } => format!("{value}"),
-            other => other.display(),
-        }
+        part.answer.canonical_input()
     }
 
     fn typed(view: &mut PracticeView, text: &str, course: &Course, store: &mut Store) {

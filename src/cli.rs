@@ -180,12 +180,7 @@ fn selftest(out: &mut dyn Write) -> std::io::Result<bool> {
     for l in course.lessons() {
         for p in &l.problems {
             for part in &p.parts {
-                let own = match &part.answer {
-                    Answer::Num { value, .. } => format!("{value}"),
-                    Answer::List { values, .. } => values.iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(", "),
-                    Answer::Ineq { var, op, value } => format!("{var} {} {value}", op.symbol()),
-                    other => other.display(),
-                };
+                let own = part.answer.canonical_input();
                 if !part.answer.check(&own).is_correct() {
                     rejected += 1;
                 }

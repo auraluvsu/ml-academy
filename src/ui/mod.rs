@@ -413,10 +413,7 @@ mod tests {
         assert!(screen(&mut app, 120, 40).contains("Problem 1 of"));
         for problem in &first.problems {
             for part in &problem.parts {
-                let answer = match &part.answer {
-                    crate::engine::answer::Answer::Num { value, .. } => format!("{value}"),
-                    other => other.display(),
-                };
+                let answer = part.answer.canonical_input();
                 type_text(&mut app, &answer);
                 app.on_key(key(KeyCode::Enter));
             }
