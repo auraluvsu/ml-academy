@@ -14,6 +14,8 @@ executable. There are two front-ends over the same course:
   worked solutions (many are multi-step)
 - **13 interactive labs** with 36 missions: tweak hyperparameters and watch
   loss curves and decision boundaries update live
+- **Search and a glossary**: `/` finds any lesson or practice question, `g`
+  lists 62 key terms with one-line definitions and links to their lessons
 - **Three capstone models in pure Rust**: a linear regressor, a logistic
   classifier and a multi-layer perceptron with hand-written backpropagation
 
@@ -105,6 +107,7 @@ works with the standard Rust toolchain. The same front-end also runs on Linux
 
 ```
 content/            lesson text and problems, one .md file per chapter (embedded with include_str!)
+content/glossary.md key terms: `term | definition | lesson number`, one per line
 src/lib.rs          the shared library: everything below except the two entry points
 src/main.rs         terminal entry point: argument handling, terminal set-up and tear-down
 src/bin/ml-academy-gui.rs   window entry point (feature "gui")
