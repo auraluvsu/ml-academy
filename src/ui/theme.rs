@@ -37,30 +37,51 @@ pub fn skin() -> Skin {
     if SKIN.load(Ordering::Relaxed) == 1 { Skin::Jade } else { Skin::Classic }
 }
 
-/// Class colours for scatter points (classic skin).
-pub const CLASS_FG: [Color; 6] =
-    [Color::LightBlue, Color::LightRed, Color::LightGreen, Color::LightYellow, Color::LightMagenta, Color::LightCyan];
+/// Class colours for scatter points (classic skin), from the Okabe–Ito
+/// palette, which stays distinguishable with the common colour-vision
+/// deficiencies: sky blue, vermilion, yellow, reddish purple, orange, blue.
+/// The first two are the furthest apart, since most labs have two classes.
+/// `colour_blind_safe` in the tests checks this by simulation.
+pub const CLASS_FG: [(u8, u8, u8); 6] =
+    [(86, 180, 233), (213, 94, 0), (240, 228, 66), (204, 121, 167), (230, 159, 0), (0, 114, 178)];
 
-/// Muted class colours for decision-region backgrounds (r, g, b).
+/// Muted class colours for decision-region backgrounds: 40 % of each class
+/// colour over black.
 pub const CLASS_BG: [(u8, u8, u8); 6] =
-    [(28, 52, 110), (120, 40, 36), (30, 92, 48), (110, 96, 24), (92, 36, 104), (24, 92, 100)];
+    [(34, 72, 93), (85, 38, 0), (96, 91, 26), (82, 48, 67), (92, 64, 0), (0, 46, 71)];
 
-/// Jade skin: jade first, then accents chosen to stay readable on charcoal.
+/// Jade skin: jade first, then Okabe–Ito colours in the order that keeps the
+/// first classes furthest apart on charcoal.
 pub const JADE_CLASS_FG: [(u8, u8, u8); 6] =
-    [(46, 230, 160), (242, 166, 90), (230, 236, 242), (95, 200, 216), (192, 156, 224), (240, 122, 110)];
+    [(46, 230, 160), (240, 228, 66), (0, 114, 178), (213, 94, 0), (86, 180, 233), (204, 121, 167)];
 
+/// 40 % of each jade-skin class colour over charcoal.
 pub const JADE_CLASS_BG: [(u8, u8, u8); 6] =
-    [(6, 64, 43), (66, 50, 36), (52, 58, 64), (16, 60, 70), (58, 42, 76), (84, 34, 30)];
+    [(26, 100, 72), (104, 99, 34), (8, 53, 79), (93, 45, 8), (42, 80, 101), (89, 56, 75)];
+
+/// Marker shapes, one per class, so classes differ in shape as well as
+/// colour. Training points use the filled shapes, held-out points the
+/// hollow ones.
+pub const CLASS_MARKERS: [char; 6] = ['●', '▲', '■', '◆', '★', '✚'];
+pub const CLASS_MARKERS_HOLLOW: [char; 6] = ['○', '△', '□', '◇', '☆', '✛'];
+
+pub fn class_fg_for(skin: Skin, i: usize) -> (u8, u8, u8) {
+    match skin {
+        Skin::Classic => CLASS_FG[i % 6],
+        Skin::Jade => JADE_CLASS_FG[i % 6],
+    }
+}
 
 /// Colour of a data point belonging to class `i`.
 pub fn class_fg(i: usize) -> Color {
-    match skin() {
-        Skin::Classic => CLASS_FG[i % 6],
-        Skin::Jade => {
-            let (r, g, b) = JADE_CLASS_FG[i % 6];
-            Color::Rgb(r, g, b)
-        }
-    }
+    let (r, g, b) = class_fg_for(skin(), i);
+    rgb(r, g, b)
+}
+
+/// The marker for a point of class `i`: filled for training data, hollow
+/// for held-out (validation or test) data.
+pub fn class_marker(i: usize, held_out: bool) -> char {
+    if held_out { CLASS_MARKERS_HOLLOW[i % 6] } else { CLASS_MARKERS[i % 6] }
 }
 
 /// Background shade of a region predicted as class `i`.
@@ -78,8 +99,8 @@ pub fn class_bg_for(skin: Skin, i: usize) -> (u8, u8, u8) {
 /// Everyday name of the colour used for class `i` ("blue votes", ...).
 pub fn class_name(i: usize) -> &'static str {
     match skin() {
-        Skin::Classic => ["blue", "red", "green", "yellow", "magenta", "cyan"][i % 6],
-        Skin::Jade => ["jade", "amber", "white", "teal", "lilac", "coral"][i % 6],
+        Skin::Classic => ["blue", "red", "yellow", "pink", "orange", "navy"][i % 6],
+        Skin::Jade => ["jade", "yellow", "blue", "red", "sky", "pink"][i % 6],
     }
 }
 
@@ -92,12 +113,12 @@ pub fn localize(text: &str) -> std::borrow::Cow<'_, str> {
 
 pub fn localize_for(skin: Skin, text: &str) -> std::borrow::Cow<'_, str> {
     const JADE_WORDS: [(&str, &str); 11] = [
-        ("P(red)", "P(amber)"),
+        ("P(red)", "P(yellow)"),
         ("blue ≈ 0", "jade ≈ 0"),
-        ("red ≈ 1", "amber ≈ 1"),
+        ("red ≈ 1", "yellow ≈ 1"),
         ("blue is near 0", "jade is near 0"),
-        ("red is near 1", "amber is near 1"),
-        ("the red class", "the amber class"),
+        ("red is near 1", "yellow is near 1"),
+        ("the red class", "the yellow class"),
         ("(cyan)", "(mint)"),
         ("cyan train", "mint train"),
         ("(magenta)", "(lilac)"),
@@ -235,13 +256,88 @@ mod tests {
         assert!(b > g);
     }
 
+    /// CIELAB coordinates of an sRGB colour (D65).
+    fn lab((r, g, b): (f64, f64, f64)) -> [f64; 3] {
+        let (x, y, z) = (
+            0.4124 * r + 0.3576 * g + 0.1805 * b,
+            0.2126 * r + 0.7152 * g + 0.0722 * b,
+            0.0193 * r + 0.1192 * g + 0.9505 * b,
+        );
+        let f = |t: f64| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+        let (fx, fy, fz) = (f(x / 0.95047), f(y), f(z / 1.08883));
+        [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
+    }
+
+    /// How a colour looks with full protanopia, deuteranopia or tritanopia
+    /// (Machado, Oliveira & Fernandes 2009, severity 1), as linear RGB.
+    fn simulate((r, g, b): (u8, u8, u8), m: &[[f64; 3]; 3]) -> (f64, f64, f64) {
+        let lin = |c: u8| {
+            let c = c as f64 / 255.0;
+            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        };
+        let v = [lin(r), lin(g), lin(b)];
+        let row = |i: usize| (m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2]).clamp(0.0, 1.0);
+        (row(0), row(1), row(2))
+    }
+
+    const VISION: [(&str, [[f64; 3]; 3]); 4] = [
+        ("typical", [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+        ("protanopia", [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]]),
+        ("deuteranopia", [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]]),
+        ("tritanopia", [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]]),
+    ];
+
+    /// The smallest colour difference (CIE76 ΔE) between any two of the first
+    /// `n` colours, for each kind of colour vision.
+    fn closest_pair(colours: &[(u8, u8, u8)], n: usize) -> Vec<(&'static str, f64)> {
+        VISION
+            .iter()
+            .map(|(name, m)| {
+                let labs: Vec<[f64; 3]> = colours[..n].iter().map(|&c| lab(simulate(c, m))).collect();
+                let mut least = f64::MAX;
+                for i in 0..n {
+                    for j in i + 1..n {
+                        let d = (0..3).map(|k| (labs[i][k] - labs[j][k]).powi(2)).sum::<f64>().sqrt();
+                        least = least.min(d);
+                    }
+                }
+                (*name, least)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn colour_blind_safe() {
+        // (palette, minimum ΔE between the first 2, the first 3, and all 6)
+        let checks: [(&str, &[(u8, u8, u8)], [f64; 3]); 4] = [
+            ("classic points", &CLASS_FG, [80.0, 30.0, 15.0]),
+            ("jade points", &JADE_CLASS_FG, [50.0, 40.0, 15.0]),
+            ("classic regions", &CLASS_BG, [40.0, 15.0, 8.0]),
+            ("jade regions", &JADE_CLASS_BG, [25.0, 18.0, 8.0]),
+        ];
+        for (what, palette, minimum) in checks {
+            for (n, least) in [2, 3, 6].into_iter().zip(minimum) {
+                for (vision, d) in closest_pair(palette, n) {
+                    assert!(d >= least, "{what}: the first {n} are only ΔE {d:.1} apart with {vision}");
+                }
+            }
+        }
+        // every class also has its own shape
+        for markers in [CLASS_MARKERS, CLASS_MARKERS_HOLLOW] {
+            let mut unique = markers.to_vec();
+            unique.dedup();
+            assert_eq!(unique.len(), 6);
+        }
+        assert_eq!((class_marker(1, false), class_marker(1, true), class_marker(7, false)), ('▲', '△', '▲'));
+    }
+
     #[test]
     fn colour_words_follow_the_skin() {
         let guide = "a (cyan) and b (magenta). P(red): blue ≈ 0 · red ≈ 1. The red arrow.";
         assert_eq!(localize_for(Skin::Classic, guide), guide);
         assert_eq!(
             localize_for(Skin::Jade, guide),
-            "a (mint) and b (lilac). P(amber): jade ≈ 0 · amber ≈ 1. The red arrow."
+            "a (mint) and b (lilac). P(yellow): jade ≈ 0 · yellow ≈ 1. The red arrow."
         );
         assert!(matches!(localize_for(Skin::Jade, "nothing to change"), std::borrow::Cow::Borrowed(_)));
     }
