@@ -6,8 +6,9 @@ every lesson, practice problem, dataset and model is compiled into the
 executable. There are two front-ends over the same course:
 
 - **`ml-academy`** — a terminal application for Linux
-- **`ml-academy.exe`** — a Windows desktop application with the same screens
-  and keys, in its own window, in charcoal (`#0d0d0d`) and jade (`#00a86b`)
+- **the window app** — the same screens and keys in their own window, in
+  charcoal (`#0d0d0d`) and jade (`#00a86b`): `ml-academy.exe` on Windows, an
+  app bundle on macOS and `ml-academy-gui` on Linux
 
 - **50 lessons** in six modules, each with worked examples and ASCII diagrams
 - **369 practice problems** with instant validation, progressive hints and
@@ -62,10 +63,19 @@ Download it from the repository's *Releases* page. Between releases, every
 push to `master` also rebuilds it: download `ml-academy-windows` from the
 latest run of the **Build** workflow under the *Actions* tab.
 
+### On macOS and Linux
+
+The same window app is released for macOS 11+ as a universal app bundle
+(Apple silicon and Intel; unzip it and move *ML Academy* to Applications —
+it isn't notarised, so the first time right-click it and choose **Open**) and
+for Linux as `ml-academy-gui`, whose archive includes `install.sh` to add it
+and its icon to your applications menu under `~/.local`. Build them yourself
+with `./scripts/package-macos.sh` (on a Mac) or `./scripts/package-linux-gui.sh`.
+
 ## Releases
 
-Pushing a version tag publishes a release with the Windows executable, a
-Linux archive and a `SHA256SUMS` file:
+Pushing a version tag publishes a release with the Windows executable, the
+Linux terminal and window apps, the macOS app and a `SHA256SUMS` file:
 
 ```sh
 # bump `version` in Cargo.toml first, commit, then:
@@ -74,7 +84,7 @@ git push origin v1.1.0
 ```
 
 The **Release** workflow checks that the tag matches `Cargo.toml`, runs the
-tests, builds both binaries and writes the notes from the conventional
+tests, builds everything and writes the notes from the conventional
 commits since the previous tag (`scripts/release-notes.sh v1.1.0` previews
 them locally).
 
@@ -118,7 +128,8 @@ src/ui/             screens shared by both front-ends: course map, lesson reader
 src/gui/            the window front-end: colour scheme, pixel renderer, key mapping, event loop
 assets/fonts/       Adwaita Mono (SIL Open Font License), embedded in the window front-end
 assets/windows/     icon and version resources for the .exe
-scripts/            build-windows.sh, release-notes.sh
+assets/icons/       the app icon as PNG; assets/linux/ (desktop entry, installer), assets/macos/ (Info.plist)
+scripts/            build-windows.sh, package-linux-gui.sh, package-macos.sh, release-notes.sh
 .github/workflows/  build.yml: test, then build both binaries on every push to master
                     release.yml: publish a GitHub Release for every v* tag
 ```
