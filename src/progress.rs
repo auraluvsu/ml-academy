@@ -68,6 +68,50 @@ fn data_dir(overridden: Option<PathBuf>, appdata: Option<PathBuf>, home: Option<
     home.unwrap_or_else(|| PathBuf::from(".")).join(".local").join("share").join("ml-academy")
 }
 
+/// How many backups of the progress file to keep; older ones are deleted.
+pub const KEEP_BACKUPS: usize = 5;
+
+/// Copy the file to `<name>.<unix-time>.bak` next to it, never overwriting
+/// an earlier backup (a `-2`, `-3`... suffix is added within one second),
+/// then delete all but the newest `KEEP_BACKUPS`. Returns the new backup.
+pub fn backup(path: &Path) -> std::io::Result<PathBuf> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let stamp = now();
+    let mut target = path.with_file_name(format!("{name}.{stamp}.bak"));
+    let mut n = 2;
+    while target.exists() {
+        target = path.with_file_name(format!("{name}.{stamp}-{n}.bak"));
+        n += 1;
+    }
+    std::fs::copy(path, &target)?;
+    prune_backups(path, KEEP_BACKUPS);
+    Ok(target)
+}
+
+/// The backups of a file, oldest first.
+pub fn backups(path: &Path) -> Vec<PathBuf> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut found: Vec<((u64, u32), PathBuf)> = entries
+        .filter_map(|e| {
+            let file = e.ok()?.file_name().to_string_lossy().into_owned();
+            let stamp = file.strip_prefix(&name)?.strip_prefix('.')?.strip_suffix(".bak")?;
+            let (secs, n) = stamp.split_once('-').unwrap_or((stamp, "1"));
+            Some(((secs.parse().ok()?, n.parse().ok()?), dir.join(file)))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|(_, p)| p).collect()
+}
+
+fn prune_backups(path: &Path, keep: usize) {
+    let all = backups(path);
+    for old in &all[..all.len().saturating_sub(keep)] {
+        let _ = std::fs::remove_file(old);
+    }
+}
+
 #[derive(Debug)]
 pub struct Store {
     pub path: PathBuf,
@@ -276,6 +320,42 @@ mod tests {
         assert!(s.last_error.is_some());
         assert_eq!(std::fs::read_to_string(path.with_extension("json.bak")).unwrap(), "{ this is not json");
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn backups_never_overwrite_each_other() {
+        let path = temp_path("backups");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut made = Vec::new();
+        for i in 0..3 {
+            std::fs::write(&path, format!("version {i}")).unwrap();
+            made.push(backup(&path).unwrap());
+        }
+        assert_eq!(backups(&path), made, "listed oldest first");
+        for (i, b) in made.iter().enumerate() {
+            assert_eq!(std::fs::read_to_string(b).unwrap(), format!("version {i}"));
+        }
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn only_the_newest_backups_are_kept() {
+        let path = temp_path("prune");
+        let dir = path.parent().unwrap();
+        std::fs::create_dir_all(dir).unwrap();
+        for stamp in [100, 300, 200, 400, 500, 600] {
+            std::fs::write(dir.join(format!("progress.json.{stamp}.bak")), "old").unwrap();
+        }
+        std::fs::write(dir.join("progress.json.tmp"), "not a backup").unwrap();
+        std::fs::write(&path, "current").unwrap();
+        let newest = backup(&path).unwrap();
+        let names: Vec<String> =
+            backups(&path).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names.len(), KEEP_BACKUPS);
+        assert_eq!(names[..4], ["progress.json.300.bak", "progress.json.400.bak", "progress.json.500.bak", "progress.json.600.bak"]);
+        assert_eq!(backups(&path).last(), Some(&newest));
+        assert!(dir.join("progress.json.tmp").exists(), "other files are left alone");
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
     #[test]
