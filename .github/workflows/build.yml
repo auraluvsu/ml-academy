@@ -6,6 +6,8 @@
 # - "windows" cross-compiles the Windows application (ml-academy.exe) with zig,
 #   exactly as scripts/build-windows.sh does locally, and uploads it.
 # - "linux" builds the terminal binary and uploads it.
+# - "windows-mingw" builds the same exe with a plain MinGW toolchain instead of
+#   zig, and checks the icon and version details were still embedded.
 #
 # Download the results from the run's "Artifacts" section on GitHub.
 #
@@ -96,6 +98,42 @@ jobs:
           name: ml-academy-windows
           path: dist/windows/ml-academy.exe
           if-no-files-found: error
+
+  windows-mingw:
+    name: Windows application (plain MinGW)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust with the Windows target, and MinGW
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-pc-windows-gnu
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: mingw-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: mingw-${{ runner.os }}-
+      - name: Build with GNU ld
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
+        run: |
+          cargo build --release --features gui --bin ml-academy-gui --target x86_64-pc-windows-gnu 2>&1 | tee build.log
+          if grep -q "without the embedded icon" build.log; then
+            echo "::error::the resources were not embedded"
+            exit 1
+          fi
+      - name: Check the icon and version details are embedded
+        run: |
+          exe=target/x86_64-pc-windows-gnu/release/ml-academy-gui.exe
+          x86_64-w64-mingw32-objdump -h "$exe" | grep -q '\.rsrc' || { echo "::error::no .rsrc section"; exit 1; }
+          strings -el "$exe" | grep -q "ML Academy" || { echo "::error::no version details"; exit 1; }
 
   linux:
     name: Linux terminal binary

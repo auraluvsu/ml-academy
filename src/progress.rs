@@ -1,5 +1,5 @@
-//! Persistent learner progress, stored as JSON in
-//! `~/.local/share/ml-academy/progress.json`.
+//! Persistent learner progress, stored as JSON in `progress.json` in the
+//! directory chosen by [`default_path`].
 
 use crate::curriculum::{Course, Lesson};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -13,12 +13,17 @@ pub struct LessonProgress {
     pub read: bool,
     /// Completed practice sessions.
     pub attempts: u32,
-    /// Best score in a single session.
+    /// Most problems solved in a single session.
     pub best_score: u32,
+    /// Best session score with hint use counted (see `credit`): each
+    /// problem is worth up to 1.
+    pub best_credit: f64,
     pub total: u32,
     /// Ids of the problems solved at least once (see `Problem::id`).
     #[serde(deserialize_with = "problem_keys")]
     pub solved: BTreeSet<String>,
+    /// The fewest hints used when solving each problem, by id.
+    pub fewest_hints: BTreeMap<String, u32>,
     pub last_attempt_at: u64,
 }
 
@@ -66,10 +71,22 @@ fn problem_keys<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeSet<String>, D::
 }
 
 impl LessonProgress {
+    /// The best session score with hints counted. Progress saved before
+    /// hints were counted has no credit yet, so it falls back to the number
+    /// of problems solved (any solve is worth more than 0).
+    pub fn best_session(&self) -> f64 {
+        if self.best_credit == 0.0 { self.best_score as f64 } else { self.best_credit }
+    }
+
     fn merge(&mut self, other: &LessonProgress) {
         self.read |= other.read;
         self.attempts = self.attempts.max(other.attempts);
         self.best_score = self.best_score.max(other.best_score);
+        self.best_credit = self.best_credit.max(other.best_credit);
+        for (id, &hints) in &other.fewest_hints {
+            let mine = self.fewest_hints.entry(id.clone()).or_insert(hints);
+            *mine = (*mine).min(hints);
+        }
         if self.total == 0 {
             self.total = other.total;
         }
@@ -86,6 +103,28 @@ impl LabProgress {
 }
 
 impl Progress {
+    /// Bring data written by an older version up to date against the course
+    /// it was recorded with. Version 1 problem positions become ids;
+    /// positions past the end of a lesson are dropped. Returns whether
+    /// anything changed.
+    pub fn upgrade(&mut self, course: &Course) -> bool {
+        if self.version >= FORMAT_VERSION {
+            return false;
+        }
+        for (lesson_id, entry) in &mut self.lessons {
+            let problems = course.lesson(lesson_id).map_or(&[][..], |l| l.problems.as_slice());
+            entry.solved = std::mem::take(&mut entry.solved)
+                .into_iter()
+                .filter_map(|key| match key.strip_prefix(INDEX_PREFIX).and_then(|n| n.parse::<usize>().ok()) {
+                    Some(index) => problems.get(index).map(|p| p.id.clone()),
+                    None => Some(key),
+                })
+                .collect();
+        }
+        self.version = FORMAT_VERSION;
+        true
+    }
+
     /// Fold in progress saved by another copy of the app. Everything a
     /// learner earns only grows, so the merge keeps the union of solved
     /// problems and missions, the larger of each count and score, the
@@ -105,6 +144,12 @@ impl Progress {
         }
         self.updated_at = self.updated_at.max(other.updated_at);
     }
+}
+
+/// What solving a problem is worth after `hints` hints: each hint costs a
+/// quarter, down to a quarter, so a solve always counts for something.
+pub fn credit(hints: usize) -> f64 {
+    (1.0 - 0.25 * hints as f64).max(0.25)
 }
 
 pub fn now() -> u64 {
@@ -180,6 +225,37 @@ fn prune_backups(path: &Path, keep: usize) {
     }
 }
 
+/// What an import added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImportSummary {
+    pub new_problems: usize,
+    pub new_missions: usize,
+}
+
+impl std::fmt::Display for ImportSummary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if *self == (ImportSummary { new_problems: 0, new_missions: 0 }) {
+            return write!(f, "nothing new — everything in it was already here");
+        }
+        write!(f, "{} newly solved problem(s) and {} newly completed mission(s)", self.new_problems, self.new_missions)
+    }
+}
+
+/// Where the course map's export (`x`) writes and its import (`i`) reads:
+/// `ml-academy-progress.json` in the Documents folder on Windows and the
+/// home directory elsewhere, so it is easy to find and copy.
+pub fn transfer_path() -> PathBuf {
+    let home = if cfg!(windows) {
+        std::env::var_os("USERPROFILE").map(PathBuf::from).map(|h| {
+            let docs = h.join("Documents");
+            if docs.is_dir() { docs } else { h }
+        })
+    } else {
+        std::env::var_os("HOME").map(PathBuf::from)
+    };
+    home.unwrap_or_else(|| PathBuf::from(".")).join("ml-academy-progress.json")
+}
+
 #[derive(Debug)]
 pub struct Store {
     pub path: PathBuf,
@@ -221,21 +297,39 @@ impl Store {
     /// positions past the end of a lesson are dropped. Saves only if
     /// something changed.
     pub fn upgrade(&mut self, course: &Course) {
-        if self.data.version >= FORMAT_VERSION {
-            return;
+        if self.data.upgrade(course) {
+            self.save();
         }
-        for (lesson_id, entry) in &mut self.data.lessons {
-            let problems = course.lesson(lesson_id).map_or(&[][..], |l| l.problems.as_slice());
-            entry.solved = std::mem::take(&mut entry.solved)
-                .into_iter()
-                .filter_map(|key| match key.strip_prefix(INDEX_PREFIX).and_then(|n| n.parse::<usize>().ok()) {
-                    Some(index) => problems.get(index).map(|p| p.id.clone()),
-                    None => Some(key),
-                })
-                .collect();
+    }
+
+    /// Write a copy of the progress to `path` (for moving it to another
+    /// machine or to the other front-end), including anything another copy
+    /// of the app has saved meanwhile.
+    pub fn export_to(&mut self, path: &Path) -> Result<(), String> {
+        self.merge_from_disk();
+        let json = serde_json::to_string_pretty(&self.data).map_err(|e| e.to_string())?;
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
         }
-        self.data.version = FORMAT_VERSION;
+        std::fs::write(path, json).map_err(|e| format!("could not write {}: {e}", path.display()))
+    }
+
+    /// Merge progress exported elsewhere into this store and save. Nothing
+    /// already here is lost: the same rules apply as when two copies of the
+    /// app save at once. Files from older versions are upgraded first.
+    pub fn import_from(&mut self, path: &Path, course: &Course) -> Result<ImportSummary, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+        let mut theirs: Progress = serde_json::from_str(&text)
+            .map_err(|e| format!("{} is not an ML Academy progress file ({e})", path.display()))?;
+        theirs.upgrade(course);
+        let before = (self.data.lessons.values().map(|l| l.solved.len()).sum::<usize>(), self.missions_done());
+        self.data.merge(&theirs);
+        let after = (self.data.lessons.values().map(|l| l.solved.len()).sum::<usize>(), self.missions_done());
         self.save();
+        if let Some(e) = self.last_error.take() {
+            return Err(e);
+        }
+        Ok(ImportSummary { new_problems: after.0 - before.0, new_missions: after.1 - before.1 })
     }
 
     /// Write atomically: to a temporary file first, then rename over the old
@@ -299,11 +393,34 @@ impl Store {
     }
 
     pub fn mark_solved(&mut self, id: &str, problem: &str, total: usize) {
+        self.record_solve(id, problem, None, total);
+    }
+
+    /// Record a solve that needed `hints` hints (keeping the fewest).
+    pub fn mark_solved_with_hints(&mut self, id: &str, problem: &str, hints: usize, total: usize) {
+        self.record_solve(id, problem, Some(hints as u32), total);
+    }
+
+    fn record_solve(&mut self, id: &str, problem: &str, hints: Option<u32>, total: usize) {
         let entry = self.data.lessons.entry(id.to_string()).or_default();
         entry.total = total as u32;
-        if entry.solved.insert(problem.to_string()) {
+        let fresh = entry.solved.insert(problem.to_string());
+        let fewer = match (hints, entry.fewest_hints.get(problem)) {
+            (None, _) => false,
+            (Some(h), Some(&before)) if before <= h => false,
+            (Some(h), _) => {
+                entry.fewest_hints.insert(problem.to_string(), h);
+                true
+            }
+        };
+        if fresh || fewer {
             self.save();
         }
+    }
+
+    /// The fewest hints ever used to solve a problem, if it has been solved.
+    pub fn fewest_hints(&self, lesson: &str, problem: &str) -> Option<u32> {
+        self.lesson(lesson).and_then(|p| p.fewest_hints.get(problem).copied())
     }
 
     pub fn is_solved(&self, lesson: &str, problem: &str) -> bool {
@@ -316,11 +433,13 @@ impl Store {
         self.lesson(&lesson.id).map_or(0, |p| lesson.problems.iter().filter(|q| p.solved.contains(&q.id)).count())
     }
 
-    pub fn record_attempt(&mut self, id: &str, score: usize, total: usize) {
+    /// Record a finished session: `score` problems solved, worth `credit`.
+    pub fn record_attempt(&mut self, id: &str, score: usize, credit: f64, total: usize) {
         let entry = self.data.lessons.entry(id.to_string()).or_default();
         entry.attempts += 1;
         entry.total = total as u32;
         entry.best_score = entry.best_score.max(score as u32);
+        entry.best_credit = entry.best_credit.max(credit);
         entry.last_attempt_at = now();
         self.save();
     }
@@ -377,8 +496,8 @@ mod tests {
         s.mark_read("m1.c1.l1");
         s.mark_solved("m1.c1.l1", "a", 5);
         s.mark_solved("m1.c1.l1", "d", 5);
-        s.record_attempt("m1.c1.l1", 4, 5);
-        s.record_attempt("m1.c1.l1", 2, 5);
+        s.record_attempt("m1.c1.l1", 4, 4.0, 5);
+        s.record_attempt("m1.c1.l1", 2, 2.0, 5);
         s.visit_lab("linreg");
         assert!(s.complete_mission("linreg", "converge"));
         assert!(!s.complete_mission("linreg", "converge"));
@@ -399,6 +518,41 @@ mod tests {
 
         assert!(Store::reset(&path).unwrap());
         assert!(!Store::reset(&path).unwrap());
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn hints_reduce_credit_and_the_fewest_are_kept() {
+        assert_eq!([0, 1, 2, 3, 4, 9].map(credit), [1.0, 0.75, 0.5, 0.25, 0.25, 0.25]);
+        let path = temp_path("hints");
+        let mut s = Store::load(path.clone());
+        s.mark_solved_with_hints("a", "q1", 2, 5);
+        assert_eq!(s.fewest_hints("a", "q1"), Some(2));
+        s.mark_solved_with_hints("a", "q1", 3, 5);
+        assert_eq!(s.fewest_hints("a", "q1"), Some(2), "a worse solve doesn't replace a better one");
+        s.mark_solved_with_hints("a", "q1", 0, 5);
+        assert_eq!(s.fewest_hints("a", "q1"), Some(0));
+        assert_eq!(s.fewest_hints("a", "q2"), None);
+        s.record_attempt("a", 3, 2.25, 5);
+        s.record_attempt("a", 2, 2.0, 5);
+        let reloaded = Store::load(path.clone());
+        let a = reloaded.lesson("a").unwrap();
+        assert_eq!((a.best_score, a.best_credit, a.best_session()), (3, 2.25, 2.25));
+        let older = LessonProgress { best_score: 4, ..Default::default() };
+        assert_eq!(older.best_session(), 4.0, "files from before hints counted");
+        assert_eq!(reloaded.fewest_hints("a", "q1"), Some(0));
+
+        // merging keeps the fewest hints and the best credit
+        let mut other = Progress::default();
+        other.lessons.insert(
+            "a".into(),
+            LessonProgress { best_credit: 4.5, fewest_hints: [("q2".to_string(), 1)].into(), ..Default::default() },
+        );
+        let mut merged = reloaded.data.clone();
+        merged.merge(&other);
+        assert_eq!(merged.lessons["a"].best_credit, 4.5);
+        assert_eq!(merged.lessons["a"].fewest_hints.get("q2"), Some(&1));
+        assert_eq!(merged.lessons["a"].fewest_hints.get("q1"), Some(&0));
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
@@ -544,13 +698,13 @@ mod tests {
 
         terminal.mark_read("a");
         terminal.mark_solved("a", "q1", 5);
-        terminal.record_attempt("a", 3, 5);
+        terminal.record_attempt("a", 3, 3.0, 5);
         assert!(terminal.complete_mission("linreg", "converge"));
 
         // the window app started before any of that was saved
         window.mark_solved("a", "q2", 5);
         window.mark_solved("b", "q9", 5);
-        window.record_attempt("a", 1, 5);
+        window.record_attempt("a", 1, 1.0, 5);
         assert!(window.complete_mission("linreg", "overfit"));
         window.visit_lab("mlp");
 
@@ -620,6 +774,57 @@ mod tests {
         assert_eq!(backups(&path).last(), Some(&newest));
         assert!(dir.join("progress.json.tmp").exists(), "other files are left alone");
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
+    fn export_then_import_merges_into_existing_progress() {
+        let course = Course::load().unwrap();
+        let lesson = course.lessons().next().unwrap();
+        let (q0, q1) = (&lesson.problems[0].id, &lesson.problems[1].id);
+
+        // machine A
+        let a_path = temp_path("export-a");
+        let mut a = Store::load(a_path.clone());
+        a.mark_solved(&lesson.id, q0, lesson.problems.len());
+        a.complete_mission("linreg", "converge");
+        let file = a_path.parent().unwrap().join("moved").join("ml-academy-progress.json");
+        a.export_to(&file).unwrap();
+
+        // machine B already has some progress of its own
+        let b_path = temp_path("export-b");
+        let mut b = Store::load(b_path.clone());
+        b.mark_solved(&lesson.id, q1, lesson.problems.len());
+        b.set_last_lesson("m2.c1.l1");
+        let summary = b.import_from(&file, &course).unwrap();
+        assert_eq!(summary, ImportSummary { new_problems: 1, new_missions: 1 });
+        assert!(b.is_solved(&lesson.id, q0) && b.is_solved(&lesson.id, q1));
+        assert_eq!(b.data.last_lesson.as_deref(), Some("m2.c1.l1"), "importing doesn't move you");
+        // saved, and importing again adds nothing
+        assert!(Store::load(b_path.clone()).is_solved(&lesson.id, q0));
+        assert_eq!(b.import_from(&file, &course).unwrap().to_string(), "nothing new — everything in it was already here");
+
+        for p in [a_path, b_path] {
+            let _ = std::fs::remove_dir_all(p.parent().unwrap().parent().unwrap());
+        }
+    }
+
+    #[test]
+    fn importing_a_version_1_file_maps_positions_to_ids() {
+        let course = Course::load().unwrap();
+        let lesson = course.lessons().next().unwrap();
+        let path = temp_path("import-v1");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let file = path.parent().unwrap().join("old.json");
+        std::fs::write(&file, format!(r#"{{"version":1,"lessons":{{"{}":{{"solved":[2]}}}}}}"#, lesson.id)).unwrap();
+        let mut s = Store::load(path.clone());
+        s.import_from(&file, &course).unwrap();
+        assert!(s.is_solved(&lesson.id, &lesson.problems[2].id));
+        assert!(!s.lesson(&lesson.id).unwrap().solved.iter().any(|k| k.starts_with(INDEX_PREFIX)));
+
+        std::fs::write(&file, "not json").unwrap();
+        assert!(s.import_from(&file, &course).unwrap_err().contains("not an ML Academy progress file"));
+        assert!(s.import_from(&file.with_extension("missing"), &course).unwrap_err().contains("could not read"));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
     #[test]

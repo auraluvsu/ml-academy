@@ -172,7 +172,7 @@ H: The same formula works in three dimensions.
 S: ||v||2 = sqrt(1 + 4 + 4) = sqrt(9) = **3**.
 
 Q: Normalise the vector v = (6, 8): find the unit vector pointing in the same direction.
-A: list 0.6, 0.8
+A: vec 0.6, 0.8
 H: Divide each component by the vector's length, which is 10.
 S: ||v|| = 10, so v / ||v|| = (6/10, 8/10) = **(0.6, 0.8)**.
 S: Check: sqrt(0.36 + 0.64) = 1.

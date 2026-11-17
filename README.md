@@ -11,10 +11,12 @@ executable. There are two front-ends over the same course:
   app bundle on macOS and `ml-academy-gui` on Linux
 
 - **50 lessons** in six modules, each with worked examples and ASCII diagrams
-- **369 practice problems** with instant validation, progressive hints and
+- **371 practice problems** with instant validation, progressive hints and
   worked solutions (many are multi-step)
 - **13 interactive labs** with 36 missions: tweak hyperparameters and watch
   loss curves and decision boundaries update live
+- **Search and a glossary**: `/` finds any lesson or practice question, `g`
+  lists 63 key terms with one-line definitions and links to their lessons
 - **Three capstone models in pure Rust**: a linear regressor, a logistic
   classifier and a multi-layer perceptron with hand-written backpropagation
 
@@ -40,7 +42,14 @@ ml-academy --outline          # print the whole curriculum
 ml-academy --progress         # summarise saved progress
 ml-academy --selftest         # recompute every checked answer and train the three capstone models
 ml-academy --reset-progress   # delete saved progress (a timestamped .bak copy is kept)
+ml-academy --export-progress FILE   # copy your progress to FILE
+ml-academy --import-progress FILE   # merge FILE into your progress (nothing is lost)
 ```
+
+To move progress to another computer, or between the terminal and window
+apps, press `x` on the course map to export it to `ml-academy-progress.json`
+in your home folder (Documents on Windows), copy that file across, and press
+`i` there to merge it in.
 
 Progress is saved to `~/.local/share/ml-academy/progress.json`
 (`ML_ACADEMY_DATA_DIR` overrides the directory). Each save merges in
@@ -57,7 +66,8 @@ terminal version with an embedded font, so the layout and controls are
 identical. Progress is saved to `%APPDATA%\ml-academy\progress.json`.
 
 Extra keys in the window: `Ctrl` `+` / `Ctrl` `-` / `Ctrl` `0` zoom, `F11`
-full screen.
+full screen. The zoom, window size and position, and whether it was maximised or
+full screen, are remembered in `window.json` next to `progress.json`.
 
 Download it from the repository's *Releases* page; every merge to `master`
 publishes a new one.
@@ -124,6 +134,7 @@ works with the standard Rust toolchain. The same front-end also runs on Linux
 
 ```
 content/            lesson text and problems, one .md file per chapter (embedded with include_str!)
+content/glossary.md key terms: `term | definition | lesson number`, one per line
 src/lib.rs          the shared library: everything below except the two entry points
 src/main.rs         terminal entry point: argument handling, terminal set-up and tear-down
 src/bin/ml-academy-gui.rs   window entry point (feature "gui")
@@ -140,6 +151,8 @@ assets/windows/     icon and version resources for the .exe
 assets/icons/       the app icon as PNG; assets/linux/ (desktop entry, installer), assets/macos/ (Info.plist)
                     (packaged by scripts/package-linux-gui.sh and scripts/package-macos.sh)
 scripts/            build-windows.sh, release-notes.sh
+tests/              robustness.rs: random and mutated input for every answer checker
+fuzz/               cargo-fuzz targets for the same (nightly only; see fuzz/README.md)
 .github/workflows/  build.yml: test, then build both binaries on every push to master
                     release.yml: publish a GitHub Release for every v* tag
 ```
@@ -162,11 +175,26 @@ Q: Question text
 I: stable-id                       (optional: progress key; defaults to a hash of the question)
 O: an option                       (multiple choice only)
 P: prompt for one step             (optional; repeat P:/A: for multi-step problems)
-A: num 5/8 ~0.01                   (answer: num | mc | text | alg | ineq | list)
+A: num 5/8 ~0.01                   (answer kind and value: see below)
 V: 3/8 + 1/4                       (independent expression that must equal a num answer)
 H: a hint                          (repeatable)
 S: worked solution                 (repeatable)
 ```
+
+Answer kinds (`~tol` sets the tolerance where numbers are compared):
+
+| Kind | Example | Accepts |
+| --- | --- | --- |
+| `num` | `num 5/8 ~0.01` | any expression with that value: `0.625`, `10/16`, `x = 5/8`… |
+| `mc` | `mc B` | the option letter |
+| `text` | `text overfitting \| over-fitting` | any listed form, ignoring case and spaces |
+| `alg` | `alg 3x + 6` | any equivalent expression (`N:` lists forms that don't count) |
+| `ineq` | `ineq x <= -2` | the inequality either way round |
+| `list` | `list 3, 5` | numbers in order |
+| `vec` | `vec 3, -1, 2` | `(3, -1, 2)`, `[3, -1, 2]` or bare components |
+| `mat` | `mat 1, 2; 3, 4` | rows separated by `;` or nested brackets `[[1, 2], [3, 4]]` |
+| `set` | `set {2, 3}` | the elements in any order; `{}` is the empty set |
+| `interval` | `interval (-inf, 3]` | bracket notation, or the matching inequality (`x <= 3`) |
 
 `cargo test` enforces the content rules: every lesson has a worked example, a
 diagram block and at least five problems with solutions; every stored answer
@@ -182,6 +210,13 @@ cargo test --features gui     # ...plus the window renderer, colour scheme and k
 cargo build --release
 ./target/release/ml-academy --selftest
 ```
+
+Everything a learner types goes through the expression parser and the answer
+checkers, which must never panic or hang. `tests/robustness.rs` throws a few
+thousand random and mutated inputs at them on every `cargo test`
+(`ML_ACADEMY_ROBUSTNESS_CASES=1000000` for a longer run), and `fuzz/` has
+coverage-guided [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) targets:
+`cargo +nightly fuzz run answer_check`.
 
 The tests check every hand-derived gradient (linear regression, logistic
 regression, the MLP, the backprop stepper and the lab landscapes) against

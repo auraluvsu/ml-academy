@@ -10,7 +10,6 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::canvas::Points;
 use std::collections::BTreeSet;
 
 pub struct KMeansLab {
@@ -157,9 +156,13 @@ impl Lab for KMeansLab {
             })
             .collect();
         let centroids = &self.km.centroids;
-        let c = canvas(" points coloured by nearest centroid (✚) ".into(), xr, yr, |ctx| {
+        let c = canvas(" points marked by nearest centroid (✚) ".into(), xr, yr, |ctx| {
+            // a shape per cluster as well as a colour
             for (i, pts) in clusters.iter().enumerate() {
-                ctx.draw(&Points { coords: pts, color: theme::class_fg(i % 6) });
+                let marker = theme::class_marker(i, false).to_string();
+                for &(x, y) in pts {
+                    ctx.print(x, y, Span::styled(marker.clone(), Style::new().fg(theme::class_fg(i))));
+                }
             }
             ctx.layer();
             for (i, cen) in centroids.iter().enumerate() {

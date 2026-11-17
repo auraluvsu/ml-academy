@@ -134,9 +134,9 @@ S: (0.6 - 1)^2 = 0.16, and half of that is **0.08**.
 
 Q: Trace a forward pass through a ReLU network. Input x = (2, 1). Hidden layer: W1 = [ 1 -3 ; 2 1 ], b1 = (0, -1), ReLU activation. Output: weights (3, 2), bias 0.5, no activation.
 P: Compute the hidden pre-activations z1. Type both values.
-A: list -1, 4
+A: vec -1, 4
 P: Apply ReLU. Type both hidden activations.
-A: list 0, 4
+A: vec 0, 4
 P: Compute the output y_hat.
 A: num 8.5
 V: 3*relu(1*2 - 3*1 + 0) + 2*relu(2*2 + 1*1 - 1) + 0.5

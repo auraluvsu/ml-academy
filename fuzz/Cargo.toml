@@ -1,0 +1,51 @@
+# Coverage-guided fuzzing for everything a learner can type (issue #31).
+# Needs nightly Rust and cargo-fuzz:
+#
+#   cargo install cargo-fuzz
+#   cargo +nightly fuzz run answer_check -- -max_total_time=300
+#
+# See fuzz/README.md for the targets.
+[package]
+name = "ml-academy-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ml-academy = { path = ".." }
+
+# keep this crate out of the main build
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "expr"
+path = "fuzz_targets/expr.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "answer_check"
+path = "fuzz_targets/answer_check.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "answer_spec"
+path = "fuzz_targets/answer_spec.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "chapter"
+path = "fuzz_targets/chapter.rs"
+test = false
+doc = false
+bench = false

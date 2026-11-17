@@ -264,10 +264,10 @@ impl Lab for MlpLab {
             let (xr, yr) = widgets::bounds_of(all, 0.25);
             let mut points: Vec<Point> = Vec::new();
             for (x, y) in self.test.x.iter().zip(&self.test.y) {
-                points.push(Point { x: x[0], y: x[1], symbol: '○', color: theme::class_fg(*y) });
+                points.push(Point { x: x[0], y: x[1], symbol: theme::class_marker(*y, true), color: theme::class_fg(*y) });
             }
             for (x, y) in self.train.x.iter().zip(&self.train.y) {
-                points.push(Point { x: x[0], y: x[1], symbol: '●', color: theme::class_fg(*y) });
+                points.push(Point { x: x[0], y: x[1], symbol: theme::class_marker(*y, false), color: theme::class_fg(*y) });
             }
             let net = &self.net;
             widgets::region_plot(f.buffer_mut(), inner, xr, yr, &|x, y| theme::prob_shade(net.prob_of(&[x, y], 1)), &points);

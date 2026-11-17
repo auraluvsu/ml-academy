@@ -153,7 +153,7 @@ V: 0.5*1 + (-0.5)*2 + 0
 P: So the output y_hat is 0. What is the error term y - y_hat?
 A: num 1
 P: Update the weights: w + lr x (y - y_hat) x x. Type the new weight vector.
-A: list 0.6, -0.3
+A: vec 0.6, -0.3
 P: What is the new bias?
 A: num 0.1
 V: 0 + 0.1 * 1

@@ -1,6 +1,7 @@
 //! The application window and its event loop.
 
 use super::render::{self, Fonts, Frame};
+use super::settings::{self, WindowSettings};
 use super::{keys, palette};
 use crate::curriculum::Course;
 use crate::progress::{self, Store};
@@ -12,7 +13,7 @@ use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
-use winit::dpi::PhysicalSize;
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
@@ -51,6 +52,14 @@ struct Gui {
     ticks: u32,
     smoke_test: bool,
     error: Option<String>,
+    /// Restored when the window opens and saved when it closes.
+    settings: WindowSettings,
+    settings_path: std::path::PathBuf,
+}
+
+fn monitor_rect(m: &winit::monitor::MonitorHandle) -> settings::Rect {
+    let (pos, size) = (m.position(), m.size());
+    settings::Rect { x: pos.x, y: pos.y, width: size.width, height: size.height }
 }
 
 impl Gui {
@@ -94,10 +103,11 @@ impl Gui {
         };
         let window = Rc::new(event_loop.create_window(attributes).map_err(|e| format!("could not create a window: {e}"))?);
         self.scale = window.scale_factor();
+        self.zoom = self.settings.zoom_within(ZOOM_RANGE);
         self.apply_font_size();
-        let _ = window.request_inner_size(self.initial_size(&window));
         let (min_w, min_h) = render::pixel_size(&self.fonts, MIN_GRID.0, MIN_GRID.1, self.pad());
         window.set_min_inner_size(Some(PhysicalSize::new(min_w as u32, min_h as u32)));
+        self.restore_geometry(&window, (min_w as u32, min_h as u32));
 
         let context = softbuffer::Context::new(window.clone()).map_err(|e| format!("could not open the display: {e}"))?;
         let surface =
@@ -109,6 +119,58 @@ impl Gui {
         self.surface = Some(surface);
         self.window = Some(window);
         Ok(())
+    }
+
+    /// Put the window back where it was last time, fitted to the monitors
+    /// that are attached now; otherwise use the default size.
+    fn restore_geometry(&self, window: &Window, min: (u32, u32)) {
+        let monitor = window.current_monitor().map(|m| monitor_rect(&m));
+        let size = match self.settings.size_on(self.scale, min, monitor) {
+            Some((w, h)) => PhysicalSize::new(w, h),
+            None => self.initial_size(window),
+        };
+        let _ = window.request_inner_size(size);
+        let monitors: Vec<settings::Rect> = window.available_monitors().map(|m| monitor_rect(&m)).collect();
+        if let Some((x, y)) = self.settings.position_on((size.width, size.height), &monitors) {
+            window.set_outer_position(PhysicalPosition::new(x, y));
+        }
+        if self.settings.maximized {
+            window.set_maximized(true);
+        }
+        if self.settings.fullscreen {
+            window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+        }
+    }
+
+    /// Note the window's size and position while it is neither maximised
+    /// nor full screen, so those are what get restored.
+    fn remember_geometry(&mut self) {
+        let Some(window) = &self.window else { return };
+        if window.fullscreen().is_some() || window.is_maximized() || window.is_minimized() == Some(true) {
+            return;
+        }
+        let size: LogicalSize<f64> = window.inner_size().to_logical(self.scale);
+        if size.width > 0.0 && size.height > 0.0 {
+            self.settings.size = Some((size.width, size.height));
+        }
+        if let Ok(pos) = window.outer_position() {
+            self.settings.position = Some((pos.x, pos.y));
+        }
+    }
+
+    fn save_settings(&mut self) {
+        self.remember_geometry();
+        if let Some(window) = &self.window {
+            self.settings.fullscreen = window.fullscreen().is_some();
+            self.settings.maximized = window.is_maximized();
+        }
+        self.settings.zoom = self.zoom;
+        // (the smoke test's path is in its own temporary directory)
+        if let Err(e) = self.settings.save(&self.settings_path) {
+            if self.smoke_test {
+                self.error = Some(format!("could not save the window settings: {e}"));
+            }
+        }
     }
 
     fn redraw(&mut self) -> Result<(), String> {
@@ -169,6 +231,9 @@ impl Gui {
             (12, &[KeyCode::Char(' ')]),                        // train for a few ticks
             (22, &[KeyCode::Esc, KeyCode::Char('q')]),
         ];
+        if self.ticks == 14 {
+            self.shortcut(keys::Shortcut::ZoomIn);
+        }
         for (at, keys) in script {
             if *at == self.ticks {
                 for code in *keys {
@@ -189,6 +254,7 @@ impl Gui {
     }
 
     fn finish(&mut self, event_loop: &ActiveEventLoop) {
+        self.save_settings();
         self.app.store.save();
         event_loop.exit();
     }
@@ -206,7 +272,11 @@ impl ApplicationHandler for Gui {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => self.finish(event_loop),
-            WindowEvent::Resized(_) => self.dirty = true,
+            WindowEvent::Resized(_) => {
+                self.remember_geometry();
+                self.dirty = true;
+            }
+            WindowEvent::Moved(_) => self.remember_geometry(),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.scale = scale_factor;
                 self.apply_font_size();
@@ -263,6 +333,7 @@ pub fn run(options: Options) -> Result<String, String> {
     } else {
         progress::default_path()
     };
+    let settings_path = WindowSettings::path_beside(&path);
     let store = Store::load(path);
     let (cols, rows) = DEFAULT_GRID;
     let terminal = Terminal::new(TestBackend::new(cols, rows)).map_err(|e| e.to_string())?;
@@ -282,12 +353,19 @@ pub fn run(options: Options) -> Result<String, String> {
         ticks: 0,
         smoke_test: options.smoke_test,
         error: None,
+        // the smoke test always starts from the defaults
+        settings: if options.smoke_test { WindowSettings::default() } else { WindowSettings::load(&settings_path) },
+        settings_path,
     };
     let event_loop = EventLoop::new().map_err(|e| format!("could not start the event loop: {e}"))?;
     event_loop.run_app(&mut gui).map_err(|e| format!("the event loop failed: {e}"))?;
 
     if options.smoke_test {
+        let saved = WindowSettings::load(&gui.settings_path);
         let _ = std::fs::remove_dir_all(gui.app.store.path.parent().unwrap_or(&gui.app.store.path));
+        if gui.error.is_none() && (saved.zoom <= 1.0 || saved.size.is_none()) {
+            gui.error = Some(format!("the window settings were not saved as expected: {saved:?}"));
+        }
     }
     if let Some(e) = gui.error.take().or_else(|| gui.app.store.last_error.take()) {
         return Err(e);

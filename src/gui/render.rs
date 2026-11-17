@@ -642,6 +642,10 @@ mod tests {
                 p.parts.iter().for_each(|part| check(&part.prompt));
             }
         }
+        for t in crate::curriculum::glossary::load(&course).unwrap() {
+            check(&t.term);
+            check(&t.definition);
+        }
         for lab in crate::labs::LABS {
             check(lab.title);
             check(lab.blurb);
@@ -651,6 +655,7 @@ mod tests {
             check(&crate::labs::testkit::render(instance.as_mut(), 130, 40));
             instance.missions().iter().for_each(|m| check(m.text));
         }
+        check(&crate::ui::theme::CLASS_MARKERS.iter().chain(&crate::ui::theme::CLASS_MARKERS_HOLLOW).collect::<String>());
         let mut app = crate::ui::testkit::app("gui-coverage");
         check(&crate::ui::testkit::screen(&mut app, 120, 36));
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());

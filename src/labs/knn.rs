@@ -108,14 +108,15 @@ impl Lab for KnnLab {
         let vote = knn::classify(&self.train.x, &self.train.y, 3, &q, k);
         let mut points: Vec<Point> = Vec::new();
         for (x, y) in self.val.x.iter().zip(&self.val.y) {
-            points.push(Point { x: x[0], y: x[1], symbol: '○', color: theme::class_fg(*y) });
+            points.push(Point { x: x[0], y: x[1], symbol: theme::class_marker(*y, true), color: theme::class_fg(*y) });
         }
         for (i, (x, y)) in self.train.x.iter().zip(&self.train.y).enumerate() {
             let near = vote.neighbours.contains(&i);
             points.push(Point {
                 x: x[0],
                 y: x[1],
-                symbol: if near { '◉' } else { '●' },
+                // neighbours turn white but keep their class's shape
+                symbol: theme::class_marker(*y, false),
                 color: if near { Color::White } else { theme::class_fg(*y) },
             });
         }
