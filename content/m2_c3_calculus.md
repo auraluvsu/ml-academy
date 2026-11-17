@@ -332,6 +332,14 @@ H: Differentiate each term with respect to w. In 3wb, the 3b is just a constant 
 S: w^2 differentiates to 2w.
 S: 3wb = (3b)w differentiates to 3b.
 S: df/dw = **2w + 3b**.
+
+Q: f(x) = {a}x^{n}. Find f'({k}).
+G: a = int(2, 9); n = int(2, 5); k = int(1, 3)
+A: num {= a*n*k^(n - 1)}
+V: {a} * {n} * {k}^({n} - 1)
+H: The power rule: bring the power down and reduce it by one.
+S: f'(x) = {a} × {n} x^{= n - 1} = {= a*n}x^{= n - 1}
+S: f'({k}) = {= a*n} × {k}^{= n - 1} = **{= a*n*k^(n - 1)}**
 %% LESSON: Finding minima and maxima
 # Finding minima and maxima
 

@@ -177,6 +177,14 @@ O: The model's parameters w and b
 A: mc C
 H: During training, which numbers are we free to change?
 S: The data (x and y) is fixed. Only **the parameters w and b** can change, and each choice of them gives a different loss.
+
+Q: A model predicts {p} and {q} for two examples whose targets are {u} and {v}. What is the mean squared error?
+G: u = int(1, 9); v = int(1, 9); s = nz(-3, 3); t = int(-3, 3); p = u + s; q = v + t
+A: num {= (s^2 + t^2)/2}
+V: (({p} - {u})^2 + ({q} - {v})^2) / 2
+H: Square each error (prediction − target), then take the mean.
+S: The errors are {p} − {u} = {s} and {q} − {v} = {t}.
+S: MSE = ({s}² + {t}²) / 2 = {= s^2 + t^2} / 2 = **{= (s^2 + t^2)/2}**
 %% LESSON: Gradient descent, step by step
 # Gradient descent, step by step
 

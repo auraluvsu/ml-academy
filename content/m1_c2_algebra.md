@@ -291,6 +291,16 @@ H: Add b to both sides, then divide by 3.
 S: z = 3w - b
 S: z + b = 3w (add b to both sides)
 S: w = **(z + b)/3** (divide both sides by 3)
+
+Q: Solve {a}x + {b} = {c}.
+G: a = int(2, 9); x = nz(-6, 9); b = int(1, 20); c = a*x + b
+A: num {x}
+V: ({c} - {b}) / {a}
+H: Subtract {b} from both sides first.
+H: Then divide both sides by {a}.
+S: {a}x + {b} = {c}
+S: {a}x = {= c - b} (subtract {b})
+S: x = **{x}** (divide by {a})
 %% LESSON: Inequalities
 # Inequalities
 
