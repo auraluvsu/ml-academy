@@ -361,6 +361,37 @@ mod tests {
     }
 
     #[test]
+    fn reordering_problems_keeps_ticks_on_the_same_problems() {
+        let path = temp_path("reorder");
+        let lesson = crate::curriculum::parser::parse_chapter(
+            "%% CHAPTER: c\n%% LESSON: x\n%% PROBLEMS\nQ: first\nA: num 1\nQ: second\nA: num 2\nQ: third\nA: num 3\n",
+            1,
+            1,
+        )
+        .unwrap()
+        .lessons
+        .remove(0);
+        let mut s = Store::load(path.clone());
+        s.mark_solved(&lesson.id, &lesson.problems[1].id, 3);
+
+        // an author moves "third" to the top and inserts a new problem
+        let edited = crate::curriculum::parser::parse_chapter(
+            "%% CHAPTER: c\n%% LESSON: x\n%% PROBLEMS\nQ: third\nA: num 3\nQ: new\nA: num 0\nQ: first\nA: num 1\nQ: second\nA: num 2\n",
+            1,
+            1,
+        )
+        .unwrap()
+        .lessons
+        .remove(0);
+        let reloaded = Store::load(path.clone());
+        let solved: Vec<&str> =
+            edited.problems.iter().filter(|p| reloaded.is_solved(&edited.id, &p.id)).map(|p| p.question.as_str()).collect();
+        assert_eq!(solved, vec!["second"]);
+        assert_eq!(reloaded.solved_in(&edited), 1);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
     fn version_1_positions_are_upgraded_to_ids() {
         let course = Course::load().unwrap();
         let lesson = course.lessons().next().unwrap();
