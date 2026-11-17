@@ -111,8 +111,8 @@ A: vec 3, 2
 H: i lands on the first column of the matrix.
 S: Multiplying by (1, 0) picks out the first column: **(3, 2)**.
 
-Q: A transformation sends (1, 0) to (0, 1) and sends (0, 1) to (1, 0) — it swaps the axes. Write its matrix, entries row by row.
-A: list 0, 1, 1, 0
+Q: A transformation sends (1, 0) to (0, 1) and sends (0, 1) to (1, 0) — it swaps the axes. Write its matrix row by row (separate rows with ;).
+A: mat 0, 1; 1, 0
 H: The images of (1, 0) and (0, 1) are the first and second columns.
 S: First column (0, 1), second column (1, 0):
 S: Matrix = **[ 0 1 ; 1 0 ]**. This is reflection in the line y = x.
@@ -131,8 +131,8 @@ S: det = 1x1 - 2x0 = 1, so the area stays **1**. A shear slants shapes without c
 Q: Transformation B = [ 0 -1 ; 1 0 ] (rotate 90°) is applied first, then A = [ 2 0 ; 0 1 ] (stretch x by 2). Find the single matrix AB that does both. Type the entries row by row.
 P: Top row of AB: (2x0 + 0x1, 2x(-1) + 0x0). Type these two entries.
 A: list 0, -2
-P: Now type all four entries of AB, row by row.
-A: list 0, -2, 1, 0
+P: Now type the whole of AB, row by row (separate rows with ;).
+A: mat 0, -2; 1, 0
 H: Bottom row: (0x0 + 1x1, 0x(-1) + 1x0).
 S: Top row: (0, -2). Bottom row: (1, 0).
 S: AB = **[ 0 -2 ; 1 0 ]**.

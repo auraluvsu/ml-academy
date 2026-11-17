@@ -117,7 +117,7 @@ Putting it together, an entire neural-network layer is
 
 During backpropagation the error is sent backwards through the layer using the **transpose** `W^T`. Both ideas return in Module 5.
 
-> Typing answers: enter a matrix row by row with commas, e.g. `19, 22, 43, 50` (you may also separate rows with a semicolon).
+> Typing answers: enter a matrix row by row, separating the rows with a semicolon, e.g. `19, 22; 43, 50`. Nested brackets work too: `[[19, 22], [43, 50]]`.
 %% PROBLEMS
 Q: What is the shape of this matrix? Give rows then columns, separated by a comma.
 ```
@@ -151,8 +151,8 @@ V: 1*2 + 2*1
 P: Top-right entry: row 1 with column 2.
 A: num 10
 V: 1*0 + 2*5
-P: Now type all four entries, row by row.
-A: list 4, 10, 10, 20
+P: Now type the whole matrix, row by row (separate rows with ;).
+A: mat 4, 10; 10, 20
 H: Bottom row: (3x2 + 4x1) and (3x0 + 4x5).
 S: Top-left: 1x2 + 2x1 = 4. Top-right: 1x0 + 2x5 = 10.
 S: Bottom-left: 3x2 + 4x1 = 10. Bottom-right: 3x0 + 4x5 = 20.
@@ -177,8 +177,8 @@ Q: Find the transpose of
   [ 3 4 ]
   [ 5 6 ]
 ```
-Type the entries of the transpose row by row.
-A: list 1, 3, 5, 2, 4, 6
+Type the transpose row by row (separate rows with ;).
+A: mat 1, 3, 5; 2, 4, 6
 H: The rows become columns. The result is a 2 x 3 matrix.
 S: The first column (1, 3, 5) becomes the first row; the second column (2, 4, 6) becomes the second row.
 S: Transpose: **[ 1 3 5 ; 2 4 6 ]**.
@@ -367,8 +367,8 @@ Q: Find the inverse of
 P: First find the determinant.
 A: num 1
 V: 2*3 - 1*5
-P: Swap the diagonal entries, change the signs of the other two, and divide by the determinant. Type the four entries of the inverse row by row.
-A: list 3, -1, -5, 2
+P: Swap the diagonal entries, change the signs of the other two, and divide by the determinant. Type the inverse row by row (separate rows with ;).
+A: mat 3, -1; -5, 2
 H: With determinant 1, no division is needed: [ d -b ; -c a ].
 S: det = 2x3 - 1x5 = 1.
 S: Swap 2 and 3; negate 1 and 5: [ 3 -1 ; -5 2 ]. Dividing by 1 changes nothing.
@@ -379,8 +379,8 @@ Q: Find the inverse of
   [ 4 0 ]
   [ 0 2 ]
 ```
-Type the four entries row by row.
-A: list 0.25, 0, 0, 0.5
+Type the inverse row by row (separate rows with ;).
+A: mat 0.25, 0; 0, 0.5
 H: This matrix stretches x by 4 and y by 2. What undoes that?
 S: det = 8. Inverse = (1/8) x [ 2 0 ; 0 4 ] = **[ 0.25 0 ; 0 0.5 ]**.
 S: It makes sense: to undo "stretch x by 4 and y by 2", shrink x by 4 and y by 2.
