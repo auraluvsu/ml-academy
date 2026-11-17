@@ -54,8 +54,25 @@ identical. Progress is saved to `%APPDATA%\ml-academy\progress.json`.
 Extra keys in the window: `Ctrl` `+` / `Ctrl` `-` / `Ctrl` `0` zoom, `F11`
 full screen.
 
-Every push to `master` rebuilds it: download `ml-academy-windows` from the
-latest run of the **Build** workflow under the repository's *Actions* tab.
+Download it from the repository's *Releases* page. Between releases, every
+push to `master` also rebuilds it: download `ml-academy-windows` from the
+latest run of the **Build** workflow under the *Actions* tab.
+
+## Releases
+
+Pushing a version tag publishes a release with the Windows executable, a
+Linux archive and a `SHA256SUMS` file:
+
+```sh
+# bump `version` in Cargo.toml first, commit, then:
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+The **Release** workflow checks that the tag matches `Cargo.toml`, runs the
+tests, builds both binaries and writes the notes from the conventional
+commits since the previous tag (`scripts/release-notes.sh v1.1.0` previews
+them locally).
 
 To build it yourself on Linux (cross-compiling with zig as the linker):
 
@@ -97,8 +114,9 @@ src/ui/             screens shared by both front-ends: course map, lesson reader
 src/gui/            the window front-end: colour scheme, pixel renderer, key mapping, event loop
 assets/fonts/       Adwaita Mono (SIL Open Font License), embedded in the window front-end
 assets/windows/     icon and version resources for the .exe
-scripts/            build-windows.sh
+scripts/            build-windows.sh, release-notes.sh
 .github/workflows/  build.yml: test, then build both binaries on every push to master
+                    release.yml: publish a GitHub Release for every v* tag
 ```
 
 Dependencies: `ratatui` (with its `crossterm` backend), `serde`, `serde_json`.
