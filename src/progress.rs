@@ -122,19 +122,17 @@ pub struct Store {
 
 impl Store {
     /// Load progress, starting fresh if the file is missing. A corrupt file
-    /// is preserved as `progress.json.bak` rather than silently overwritten.
+    /// is preserved with `backup` rather than silently overwritten.
     pub fn load(path: PathBuf) -> Store {
         let mut last_error = None;
         let data = match std::fs::read_to_string(&path) {
             Ok(text) => match serde_json::from_str::<Progress>(&text) {
                 Ok(p) => p,
                 Err(e) => {
-                    let backup = path.with_extension("json.bak");
-                    let _ = std::fs::copy(&path, &backup);
-                    last_error = Some(format!(
-                        "progress file was unreadable ({e}); a copy was kept at {}",
-                        backup.display()
-                    ));
+                    last_error = Some(match backup(&path) {
+                        Ok(copy) => format!("progress file was unreadable ({e}); a copy was kept at {}", copy.display()),
+                        Err(b) => format!("progress file was unreadable ({e}) and could not be backed up ({b})"),
+                    });
                     Progress::default()
                 }
             },
@@ -315,10 +313,16 @@ mod tests {
         let path = temp_path("corrupt");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "{ this is not json").unwrap();
-        let s = Store::load(path.clone());
+        let mut s = Store::load(path.clone());
         assert!(s.data.lessons.is_empty());
-        assert!(s.last_error.is_some());
-        assert_eq!(std::fs::read_to_string(path.with_extension("json.bak")).unwrap(), "{ this is not json");
+        assert!(s.last_error.as_deref().is_some_and(|e| e.contains(".bak")));
+        s.mark_read("a");
+
+        // the next corruption gets its own backup instead of replacing the first
+        std::fs::write(&path, "{ corrupt again").unwrap();
+        Store::load(path.clone());
+        let kept: Vec<String> = backups(&path).iter().map(|b| std::fs::read_to_string(b).unwrap()).collect();
+        assert_eq!(kept, ["{ this is not json", "{ corrupt again"]);
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
