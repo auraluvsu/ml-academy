@@ -39,7 +39,10 @@ fn run_tui() -> ExitCode {
     // `ratatui::init` enters the alternate screen, enables raw mode and
     // installs a panic hook that restores the terminal first.
     let mut terminal = ratatui::init();
+    // pasted text arrives as one event rather than as a stream of key presses
+    let _ = ratatui::crossterm::execute!(std::io::stdout(), ratatui::crossterm::event::EnableBracketedPaste);
     let result = ui::run(&mut terminal, &mut app);
+    let _ = ratatui::crossterm::execute!(std::io::stdout(), ratatui::crossterm::event::DisableBracketedPaste);
     ratatui::restore();
 
     app.store.save();
