@@ -462,8 +462,8 @@ V: 4^2 - 8*4 + 3
 H: Substitute the x-value of the stationary point (x = 4) into f.
 S: f(4) = 16 - 32 + 3 = **-13**.
 
-Q: For f(x) = x^3 - 12x, the stationary points are where 3x^2 - 12 = 0. Give both x-values, smaller first.
-A: list -2, 2
+Q: For f(x) = x^3 - 12x, the stationary points are where 3x^2 - 12 = 0. Give both x-values.
+A: set {-2, 2}
 H: 3x^2 = 12, so x^2 = 4.
 S: 3x^2 - 12 = 0 gives x^2 = 4, so x = **-2 or 2**.
 
