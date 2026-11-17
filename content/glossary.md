@@ -1,0 +1,65 @@
+# Glossary: one term per line, as `term | one-line definition | lesson`.
+# The lesson is the number of the lesson that introduces the term (e.g. 3.4.2);
+# the term itself must appear in that lesson's text (checked by `cargo test`).
+fraction | A part of a whole written as numerator / denominator, e.g. 3/4. | 1.1.1
+percentage | A number out of 100; 35% means 35/100 = 0.35. | 1.1.2
+ratio | How much of one thing there is compared with another, e.g. 2 : 3. | 1.1.2
+standard form | A number written as a × 10^n with 1 ≤ a < 10, e.g. 3.2 × 10^5. | 1.1.3
+expression | A combination of numbers, letters and operations with no equals sign, e.g. 3x + 6. | 1.2.2
+equation | A statement that two expressions are equal; solving it finds the values that make it true. | 1.2.2
+inequality | A statement that one value is less or greater than another, describing a range, e.g. x > 4. | 1.2.3
+gradient | Steepness: change in y divided by change in x. For many inputs, the vector of partial derivatives. | 1.3.2
+intercept | Where a line crosses the y-axis: the c in y = mx + c. | 1.3.1
+probability | How likely an event is, from 0 (impossible) to 1 (certain). | 1.4.1
+mean | The sum of the values divided by how many there are. | 1.4.2
+median | The middle value when the data is sorted. | 1.4.2
+function | A rule that turns each input into exactly one output, written f(x). | 2.1.1
+quadratic | A function with an x^2 term, whose graph is a parabola. | 2.1.2
+logarithm | The inverse of an exponential: log_b(y) is the power b must be raised to to give y. | 2.1.3
+Euclidean distance | The straight-line distance between two points: the square root of the summed squared differences. | 2.2.2
+derivative | The instantaneous rate of change of a function: the gradient of its tangent. | 2.3.1
+chain rule | The derivative of f(g(x)) is f'(g(x)) · g'(x): multiply the rates along the chain. | 2.3.2
+stationary point | Where a function's derivative is zero: a minimum, maximum or point of inflection. | 2.3.3
+Bayes' theorem | P(A | B) = P(B | A) P(A) / P(B): updating a belief with evidence. | 2.4.1
+standard deviation | The typical distance of values from the mean: the square root of the variance. | 2.4.2
+variance | The mean of the squared differences from the mean. | 2.4.2
+normal distribution | The bell curve, described by its mean and standard deviation. | 2.4.3
+vector | An ordered list of numbers, pictured as an arrow with a direction and a length. | 3.1.1
+linear combination | A sum of vectors each multiplied by a number, e.g. s·a + t·b. | 3.1.2
+dot product | Multiply matching components and add: a · b. Measures how much two vectors point the same way. | 3.2.1
+norm | The length of a vector; the L2 norm is the square root of the sum of squares. | 3.2.1
+cosine similarity | The cosine of the angle between two vectors: their dot product divided by both lengths. | 3.2.2
+orthogonal | At right angles: two vectors whose dot product is zero. | 3.2.2
+matrix | A rectangular grid of numbers; multiplying by it transforms vectors. | 3.3.1
+transpose | A matrix flipped over its diagonal, so rows become columns. | 3.3.1
+determinant | How much a 2 × 2 matrix scales area (negative if it flips the plane). | 3.3.2
+inverse | The matrix that undoes another: A⁻¹A = I. | 3.3.2
+eigenvector | A direction a matrix only stretches, never turns: Av = λv. | 3.4.2
+eigenvalue | How much a matrix stretches its eigenvector: the λ in Av = λv. | 3.4.2
+feature | An input measurement a model learns from. | 4.1.1
+label | The answer a supervised model is trained to predict. | 4.1.1
+supervised | Learning from examples that come with the right answers (labels). | 4.1.1
+overfitting | Fitting the training data so closely that the model does worse on new data. | 4.1.2
+validation set | Data held back from training to choose settings and spot overfitting. | 4.1.2
+mean squared error | The average of the squared differences between predictions and targets. | 4.2.1
+gradient descent | Repeatedly stepping the parameters against the gradient to lower the loss. | 4.2.2
+learning rate | How big a step gradient descent takes each time. | 4.2.2
+sigmoid | σ(z) = 1 / (1 + e^-z): squashes any score into a probability between 0 and 1. | 4.3.1
+logit | The raw score z before the sigmoid; the log-odds of the positive class. | 4.3.1
+cross-entropy | The loss for predicted probabilities: −log of the probability given to the true class. | 4.3.2
+decision boundary | Where a classifier switches from predicting one class to another. | 4.3.2
+decision tree | A model that classifies by asking a sequence of yes/no questions about the features. | 4.4.1
+k-nearest neighbours | Classify a point by a vote among the k closest training points. | 4.4.2
+k-means | Clustering by repeatedly assigning points to the nearest centroid and moving each centroid to its points' mean. | 4.4.3
+centroid | The mean position of the points in a cluster. | 4.4.3
+perceptron | A single neuron: a weighted sum plus a bias, then a step function. | 5.1.1
+hidden layer | A layer of neurons between a network's inputs and its outputs. | 5.1.2
+activation function | The non-linear function a neuron applies to its weighted sum, e.g. ReLU or sigmoid. | 5.2.1
+ReLU | Rectified linear unit: max(0, z). | 5.2.1
+softmax | Turns a vector of scores into probabilities that add up to 1. | 5.2.2
+forward propagation | Computing a network's output layer by layer from its inputs. | 5.3.1
+backpropagation | The chain rule applied backwards through a network to get every weight's gradient. | 5.3.2
+momentum | An optimiser that keeps a running average of past gradients to roll through ravines. | 5.4.1
+Adam | An optimiser combining momentum with a per-parameter step size. | 5.4.1
+regularization | Anything that discourages overfitting, such as weight decay or dropout. | 5.4.2
+dropout | Randomly switching off neurons during training so the network can't rely on any one. | 5.4.2

@@ -1,6 +1,7 @@
 //! The course structure. Lesson text and problems live in `content/*.md`
 //! and are embedded into the binary at compile time with `include_str!`.
 
+pub mod glossary;
 pub mod parser;
 
 use crate::engine::answer::Answer;
