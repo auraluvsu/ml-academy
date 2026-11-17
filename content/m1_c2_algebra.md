@@ -327,6 +327,18 @@ An **open circle** means the end value is not included; a **filled circle** mean
 
 The last one is a double inequality: `x` is trapped between 1 (included) and 5 (not included). The whole numbers that satisfy it are 1, 2, 3 and 4.
 
+## Interval notation
+
+A range can also be written in **interval notation**: the two ends inside brackets. A square bracket means that end is included and a round bracket means it is not — the same job as the filled and open circles.
+
+```
+  1 <= x < 5      [1, 5)
+  x > 2           (2, ∞)
+  x <= 4          (-∞, 4]
+```
+
+Infinity is not a number you can ever reach, so it always takes a round bracket. On a keyboard, type `inf` for ∞.
+
 ## Solving inequalities
 
 Solve them exactly like equations — do the same thing to both sides — with **one extra rule**.
@@ -362,7 +374,7 @@ Adding or subtracting never flips the sign — only multiplying or dividing by a
 
 A classifier often boils down to an inequality. Suppose a model gives each email a score `s` and the rule is "flag as spam if `2s - 1 > 0`". Solving gives `s > 0.5`: the threshold. Rearranging inequalities is how we turn a model's formula into a plain-English decision rule.
 
-> Typing answers: write `x > 4`, `x <= -2` and so on. `4 < x` is also accepted — it says the same thing.
+> Typing answers: write `x > 4`, `x <= -2` and so on. `4 < x` is also accepted — it says the same thing. For an interval, type it with brackets, e.g. `[1, 5)` or `(-inf, 4]`; the matching inequality, such as `1 <= x < 5`, is accepted too.
 %% PROBLEMS
 Q: Which statement is true?
 O: -5 > -2
@@ -417,3 +429,23 @@ S: 4s - 2 > 0
 S: 4s > 2 (add 2)
 S: **s > 0.5** (divide by 4)
 S: So the filter flags any email whose score is above one half.
+
+Q: Write x >= 2 in interval notation.
+A: interval [2, inf)
+H: Is 2 itself included? Which kind of bracket shows that?
+H: The range carries on forever to the right. What goes at that end, and which bracket does it take?
+S: 2 is included (>=), so that end gets a square bracket.
+S: There is no upper limit, so the other end is ∞, which always takes a round bracket.
+S: **[2, ∞)**
+
+Q: Solve -1 < 2x + 1 <= 7 and give the answer as an interval.
+P: Subtract 1 from all three parts. What does the right-hand end become? (type the number)
+A: num 6
+P: Now divide all three parts by 2. Write the solution as an interval.
+A: interval (-1, 3]
+H: A double inequality is solved like a single one: whatever you do to the middle, do to both ends.
+H: The left end uses <, so it is not included; the right end uses <=, so it is.
+S: -1 < 2x + 1 <= 7
+S: -2 < 2x <= 6 (subtract 1 from every part)
+S: -1 < x <= 3 (divide every part by 2)
+S: -1 is not included and 3 is, so the answer is **(-1, 3]**.
