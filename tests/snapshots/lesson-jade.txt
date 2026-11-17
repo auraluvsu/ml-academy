@@ -1,0 +1,36 @@
+┌ 1.1.1 · Number sense and fractions ──────────────────────────────────────────────────────────────────────────────────┐
+│ NUMBER SENSE AND FRACTIONS                                                                                           │
+│                                                                                                                      │
+│ Machine learning is, underneath everything, arithmetic done billions of times. A neural network                      │
+│ multiplies, adds and compares numbers — nothing more exotic. So we start by making sure numbers feel                 │
+│ solid in your hands.                                                                                                 │
+│                                                                                                                      │
+│ ▍The number line                                                                                                     │
+│                                                                                                                      │
+│ Every number lives somewhere on a line. Numbers to the right are bigger; numbers to the left are                     │
+│ smaller. Negative numbers sit to the left of zero.                                                                   │
+│                                                                                                                      │
+│ │   <----+----+----+----+----+----+----+----+----+---->                                                              │
+│ │       -4   -3   -2   -1    0    1    2    3    4                                                                   │
+│ │                  smaller  <--+-->  bigger                                                                          │
+│                                                                                                                      │
+│ Two facts catch people out:                                                                                          │
+│                                                                                                                      │
+│   • -3 is smaller than -1, because it is further left. A temperature of -3°C is colder than -1°C.                    │
+│   • Subtracting a negative moves you right: 5 - (-2) = 5 + 2 = 7. Taking away a debt makes you                       │
+│     richer.                                                                                                          │
+│                                                                                                                      │
+│ Multiplying signs follows one rule: same signs give a positive, different signs give a negative. So                  │
+│ (-3) x (-4) = 12 but (-3) x 4 = -12.                                                                                 │
+│                                                                                                                      │
+│ ▍Order of operations                                                                                                 │
+│                                                                                                                      │
+│ When a calculation mixes operations, everyone must agree which to do first, otherwise 2 + 3 x 4                      │
+│ could mean 20 or 14. The agreed order is BIDMAS: Brackets, Indices (powers), Division and                            │
+│ Multiplication, then Addition and Subtraction.                                                                       │
+│                                                                                                                      │
+│ │   2 + 3 x 4          multiply first:  3 x 4 = 12                                                                   │
+│ │ = 2 + 12             then add                                                                                      │
+└───────────────────────────────────────────────────────────────────────────────────────────────────────────────── 40% ┘
+ Labs: none for this chapter
+ ↑↓ scroll · p practise · n/b next/prev · m bookmark · e note · Esc back · ?

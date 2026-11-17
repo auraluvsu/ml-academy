@@ -1,0 +1,36 @@
+┌ Search lessons and questions ────────────────────────────────────────────────────────────────────────────────────────┐
+│› gradient descent█                                                                                                   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ 17 results ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ▸4.2.2 Gradient descent, step by step  in the title                                                                  │
+│     …he method: compute the gradient and step downhill. Now we apply it to …                                         │
+│  1.3.2 Gradients, intercepts and interpreting graphs  in the title                                                   │
+│     The gradient of a line measures its steepness. It is the most importan…                                          │
+│  5.4.1 Optimizers: SGD, Momentum and Adam  in the lesson                                                             │
+│     …opagation tells us the gradient. The optimizer decides what to do with…                                         │
+│  6.1.2 Model 1: the linear regressor in Rust  in the lesson                                                          │
+│     …of (y_hat - y)^2.  The gradients rust pub fn gradients(&self, xs: &[Ve…                                         │
+│  2.3.3 Finding minima and maxima  in the lesson                                                                      │
+│     …nd a step-by-step one (gradient descent) that works even when the func…                                         │
+│  5.3.2 Backpropagation: the chain rule through layers  in the lesson                                                 │
+│     …number smaller. To use gradient descent we need, for every parameter, …                                         │
+│  5.2.1 Sigmoid, tanh and ReLU  in the lesson                                                                         │
+│     …o go, because its zero gradient makes learning impossible. This lesson…                                         │
+│  4.3.2 Cross-entropy loss and decision boundaries  in the lesson                                                     │
+│     …ls of the sigmoid, its gradient nearly vanishes exactly when the model…                                         │
+│  6.1.4 Model 3: the multi-layer perceptron in Rust  in the lesson                                                    │
+│     …g and receive the same gradient for ever. The code uses the Xavier rul…                                         │
+│  5.1.2 Multi-layer perceptrons  in the lesson                                                                        │
+│     …hey must be learned by gradient descent. But gradient descent needs gr…                                         │
+│  3.1.1 Scalars, vectors, addition and scalar multiplication  in the lesson                                           │
+│     …nd so do its inputs. - Gradient descent's update rule is a vector equa…                                         │
+│  6.1.1 Capstone briefing: the workflow and the lab  in the lesson                                                    │
+│     …enerate and choose the gradient measure on split into architecture des…                                         │
+│  2.4.2 Variance and standard deviation  in the lesson                                                                │
+│     …mber of bedrooms — and gradient descent would struggle. - Mean squared…                                         │
+│  3.3.2 Determinants and inverses  in the lesson                                                                      │
+│     …w, which is one reason gradient descent is preferred for big models.  …                                         │
+│  3.4.2 Eigenvalues, eigenvectors and dimensionality reduction  in the lesson                                         │
+│     …ng narrow ravine — and gradient descent zig-zags across it. You will s…                                         │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ type to filter · ↑↓ choose · Enter open the lesson · Esc back

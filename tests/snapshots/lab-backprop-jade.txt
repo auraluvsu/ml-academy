@@ -1,0 +1,36 @@
+ ⚗ Backpropagation Stepper   Walk through one forward and backward pass of a 2-2-1 network, number by number.
+┌ the network ─────────────────────────────────────────────────────────────┐┌ Controls  ↑↓ select · ←→ change ─────────┐
+│          w11=+0.50                                                       ││  training sample             (1, 0) → 1  │
+│ x1=1 ──────▶ (h1=  ?  ) ─┐v1=+0.80                                       ││  learning rate                      0.5  │
+│    ╲w21=-0.40╱ b1=+0.10  │                                               │└──────────────────────────────────────────┘
+│     ╲       ╱            ├▶ (ŷ=  ?  )                                    │┌ Readout ─────────────────────────────────┐
+│     ╱       ╲            │  c=+0.20                                      ││←/→ now         step the maths            │
+│    ╱w12=-0.60╲ b2=-0.10  │                                               ││Tab             switch what ←/→ do        │
+│ x2=0 ──────▶ (h2=  ?  ) ─┘v2=-0.50                                       ││epochs trained  0                         │
+│          w22=+0.70                                                       ││total loss      0.51772                   │
+│ target y=1                                                               ││XOR solved?     not yet                   │
+│                                                                          ││Current outputs:                          │
+│                                                                          ││  (0, 0) → want 0  got 0.594 ✘            │
+└──────────────────────────────────────────────────────────────────────────┘│  (0, 1) → want 1  got 0.545 ✔            │
+┌ what is being calculated ────────────────────────────────────────────────┐│  (1, 0) → want 1  got 0.629 ✔            │
+│Step 0/15 — Ready                                                         ││  (1, 1) → want 0  got 0.581 ✘            │
+│                                                                          ││                                          │
+│Inputs x1 = 1, x2 = 0. Target y = 1.                                      ││                                          │
+│Press → to push the inputs forward through the network, one calculation at││                                          │
+│a time.                                                                   ││                                          │
+│Every neuron does the same two things: a weighted sum z, then an          ││                                          │
+│activation a = σ(z).                                                      ││                                          │
+│                                                                          ││                                          │
+│                                                                          ││                                          │
+│                                                                          ││                                          │
+│                                                                          ││                                          │
+│                                                                          ││                                          │
+│                                                                          ││                                          │
+│                                                                          │└──────────────────────────────────────────┘
+│                                                                          │┌ Missions ────────────────────────────────┐
+│                                                                          ││☐ Step through a complete forward and     │
+│                                                                          ││backward pass                             │
+│                                                                          ││☐ Train until all four XOR outputs are    │
+│                                                                          ││correct                                   │
+└──────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────┘
+ Esc back · ? guide · →/space next step · ← back · t train 500 epochs · r reset weights

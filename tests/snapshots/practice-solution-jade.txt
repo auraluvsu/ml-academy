@@ -1,0 +1,36 @@
+ Practice · 1.1.1 Number sense and fractions   Problem 1 of 7   ✘ ○ ○ ○ ○ ○ ○
+
+┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Calculate 7 - (-5).                                                                                                  │
+│                                                                                                                      │
+│ Solution revealed — this one won't count as solved this session.                                                     │
+│                                                                                                                      │
+│ Worked solution                                                                                                      │
+│ Subtracting a negative moves right on the number line: 7 - (-5) = 7 + 5 = 12.                                        │
+│                                                                                                                      │
+│ Answer: 12                                                                                                           │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Done ────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│Press Enter for the next problem · y copies the solution                                                              │
+│  expects a number — decimals, fractions (3/4) and sums (2*3+1) all work                                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ Enter submit · Tab hint (0/1) · F2 solution · Ctrl+N skip · Esc leave

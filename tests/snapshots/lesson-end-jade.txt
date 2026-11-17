@@ -1,0 +1,36 @@
+┌ 3.4.2 · Eigenvalues, eigenvectors and dimensionality reduction ──────────────────────────────────────────────────────┐
+│ Principal component analysis (PCA) finds those directions:                                                           │
+│                                                                                                                      │
+│   1. Compute the covariance matrix of the data — a symmetric matrix describing how each pair of                      │
+│      features varies together.                                                                                       │
+│   2. Find its eigenvectors. They are the principal components: the natural axes of the data cloud,                   │
+│      always at right angles to one another.                                                                          │
+│   3. Each eigenvalue is the variance of the data along its eigenvector. A big eigenvalue marks an                    │
+│      important direction; a tiny one marks a direction where almost nothing happens.                                 │
+│   4. Keep the few directions with the largest eigenvalues and discard the rest.                                      │
+│                                                                                                                      │
+│ Worked example. Suppose the covariance matrix of a 2-feature dataset has eigenvalues 9 and 1. The                    │
+│ total variance is 9 + 1 = 10. The first principal component alone captures 9 / 10 = 90% of it.                       │
+│ Replacing each 2-D point by its single coordinate along that direction halves the storage while                      │
+│ keeping 90% of the information.                                                                                      │
+│                                                                                                                      │
+│ Applied to real data the savings are dramatic: a 784-pixel image of a handwritten digit can often be                 │
+│ described well by a few dozen numbers. Fewer dimensions means faster training, less noise, and data                  │
+│ you can actually plot.                                                                                               │
+│                                                                                                                      │
+│ ▍Where else eigenvalues appear in ML                                                                                 │
+│                                                                                                                      │
+│   • How hard a loss surface is to optimise depends on the eigenvalues of its curvature. If one is                    │
+│     much larger than another, the surface is a long narrow ravine — and gradient descent zig-zags                    │
+│     across it. You will see exactly this in the Optimizer Race lab.                                                  │
+│   • Google's original PageRank ranks web pages using the leading eigenvector of the web's link                       │
+│     matrix.                                                                                                          │
+│                                                                                                                      │
+│   ▌ Try it: in the Matrix Transformation Lab, the lilac lines are the eigenvector directions. Load                   │
+│   ▌ the "symmetric stretch" preset — it is the matrix [ 2 1 ; 1 2 ] from this lesson — and see the                   │
+│   ▌ two diagonals.                                                                                                   │
+│                                                                                                                      │
+│ — End of lesson. Press p to practise (8 problems). —                                                                 │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────── 100% · read ✔ ┘
+ Labs: 1 Matrix Transformation Lab
+ ↑↓ scroll · p practise · n/b next/prev · m bookmark · e note · Esc back · ?
