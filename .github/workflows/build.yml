@@ -9,6 +9,9 @@
 #
 # Download the results from the run's "Artifacts" section on GitHub.
 # release.yml also calls this workflow to build the files for a release.
+#
+# "linux-gui" and "macos" build the window app for Linux and macOS, run its
+# smoke test (under xvfb on Linux) and upload packaged archives.
 name: Build
 
 on:
@@ -143,4 +146,71 @@ jobs:
         with:
           name: ml-academy-linux
           path: target/release/ml-academy
+          if-no-files-found: error
+
+  linux-gui:
+    name: Linux window app
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust, and a virtual display for the smoke test
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libxkbcommon-x11-0 desktop-file-utils
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-gui-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: linux-gui-${{ runner.os }}-
+      - name: Build and package
+        run: ./scripts/package-linux-gui.sh
+      - name: Smoke test in a virtual X display
+        run: xvfb-run -a ./target/release/ml-academy-gui --smoke-test
+      - name: Check the desktop entry
+        run: desktop-file-validate assets/linux/ml-academy.desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ml-academy-gui-linux
+          path: dist/linux-gui/ml-academy-gui-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  macos:
+    name: macOS app
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust for Apple silicon and Intel
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: macos-${{ runner.os }}-
+      - name: Build and bundle
+        run: ./scripts/package-macos.sh
+      - name: Check the bundle
+        run: |
+          app="dist/macos/ML Academy.app"
+          lipo -info "$app/Contents/MacOS/ml-academy" | grep -q "x86_64 arm64"
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --verify --verbose "$app"
+      - name: Smoke test
+        run: '"dist/macos/ML Academy.app/Contents/MacOS/ml-academy" --smoke-test'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ml-academy-macos
+          path: dist/macos/ml-academy-macos-universal.zip
           if-no-files-found: error

@@ -60,10 +60,13 @@ cat <<EOF
 | --- | --- |
 | \`ml-academy-${tag#v}-windows-x86_64.exe\` | Windows 10/11 desktop application — download and run, no installer |
 | \`ml-academy-${tag#v}-linux-x86_64.tar.gz\` | Linux terminal application — extract and run \`./ml-academy\` |
+| \`ml-academy-gui-${tag#v}-linux-x86_64.tar.gz\` | Linux window application — extract and run \`./install.sh\` to add it to your applications menu |
+| \`ml-academy-${tag#v}-macos-universal.zip\` | macOS 11+ app for Apple silicon and Intel — unzip and move *ML Academy* to Applications |
 | \`SHA256SUMS\` | Checksums: \`sha256sum -c SHA256SUMS --ignore-missing\` |
 
 The Windows executable is not code-signed yet, so SmartScreen may warn on first
-launch: choose **More info → Run anyway**.
+launch: choose **More info → Run anyway**. The macOS app is not notarised, so
+the first time, right-click it and choose **Open**.
 EOF
 
 if [ -n "$previous" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
