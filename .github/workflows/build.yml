@@ -1,0 +1,106 @@
+# Rebuilds ML Academy on every push or merge to master.
+#
+# - "test" runs the full test-suite (maths engine, models, labs, UI, window renderer).
+# - "windows" cross-compiles the Windows application (ml-academy.exe) with zig,
+#   exactly as scripts/build-windows.sh does locally, and uploads it.
+# - "linux" builds the terminal binary and uploads it.
+#
+# Download the results from the run's "Artifacts" section on GitHub.
+name: Build
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: test-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: test-${{ runner.os }}-
+      - name: Run the tests
+        run: cargo test --features gui
+
+  windows:
+    name: Windows application
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust with the Windows target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-pc-windows-gnu
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-${{ runner.os }}-
+      - name: Build ml-academy.exe
+        # cargo-zigbuild and zig both come from PyPI; they must share one
+        # virtual environment so cargo-zigbuild can find zig.
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          . "$RUNNER_TEMP/zig/bin/activate"
+          pip install --quiet cargo-zigbuild ziglang
+          ./scripts/build-windows.sh
+      - name: Check the executable
+        run: |
+          file dist/windows/ml-academy.exe
+          file dist/windows/ml-academy.exe | grep -q "PE32+ executable.*(GUI).*x86-64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ml-academy-windows
+          path: dist/windows/ml-academy.exe
+          if-no-files-found: error
+
+  linux:
+    name: Linux terminal binary
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: linux-${{ runner.os }}-
+      - name: Build
+        run: cargo build --release
+      - name: Self-test
+        run: ./target/release/ml-academy --selftest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ml-academy-linux
+          path: target/release/ml-academy
+          if-no-files-found: error
