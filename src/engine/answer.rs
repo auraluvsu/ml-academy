@@ -275,8 +275,9 @@ pub fn parse_number(input: &str) -> Result<f64, String> {
             ',' => {}
             'x' | 'X' => {
                 // "3.2 x 10^5" — an x directly before a 10 means "times"
-                let rest: String = chars[i + 1..].iter().filter(|c| !c.is_whitespace()).collect();
-                if rest.starts_with("10") { cleaned.push('*') } else { cleaned.push(c) }
+                // (peek at two characters only, so this stays linear)
+                let next: String = chars[i + 1..].iter().filter(|c| !c.is_whitespace()).take(2).collect();
+                if next == "10" { cleaned.push('*') } else { cleaned.push(c) }
             }
             _ => cleaned.push(c),
         }
@@ -464,6 +465,15 @@ mod tests {
         let mixed = spec("num 1.5");
         assert!(mixed.check("1 1/2").is_correct());
         assert!(spec("num -2.75").check("-2 3/4").is_correct());
+    }
+
+    #[test]
+    fn long_input_is_read_in_linear_time() {
+        // every 'x' used to copy the rest of the input to look for "10"
+        let start = std::time::Instant::now();
+        assert!(parse_number(&"x".repeat(100_000)).is_err());
+        assert!(start.elapsed() < std::time::Duration::from_secs(2), "{:?}", start.elapsed());
+        assert!(spec("num 3.2e5").check("3.2 x 10^5").is_correct());
     }
 
     #[test]
