@@ -86,6 +86,28 @@ impl LabProgress {
 }
 
 impl Progress {
+    /// Bring data written by an older version up to date against the course
+    /// it was recorded with. Version 1 problem positions become ids;
+    /// positions past the end of a lesson are dropped. Returns whether
+    /// anything changed.
+    pub fn upgrade(&mut self, course: &Course) -> bool {
+        if self.version >= FORMAT_VERSION {
+            return false;
+        }
+        for (lesson_id, entry) in &mut self.lessons {
+            let problems = course.lesson(lesson_id).map_or(&[][..], |l| l.problems.as_slice());
+            entry.solved = std::mem::take(&mut entry.solved)
+                .into_iter()
+                .filter_map(|key| match key.strip_prefix(INDEX_PREFIX).and_then(|n| n.parse::<usize>().ok()) {
+                    Some(index) => problems.get(index).map(|p| p.id.clone()),
+                    None => Some(key),
+                })
+                .collect();
+        }
+        self.version = FORMAT_VERSION;
+        true
+    }
+
     /// Fold in progress saved by another copy of the app. Everything a
     /// learner earns only grows, so the merge keeps the union of solved
     /// problems and missions, the larger of each count and score, the
@@ -221,21 +243,9 @@ impl Store {
     /// positions past the end of a lesson are dropped. Saves only if
     /// something changed.
     pub fn upgrade(&mut self, course: &Course) {
-        if self.data.version >= FORMAT_VERSION {
-            return;
+        if self.data.upgrade(course) {
+            self.save();
         }
-        for (lesson_id, entry) in &mut self.data.lessons {
-            let problems = course.lesson(lesson_id).map_or(&[][..], |l| l.problems.as_slice());
-            entry.solved = std::mem::take(&mut entry.solved)
-                .into_iter()
-                .filter_map(|key| match key.strip_prefix(INDEX_PREFIX).and_then(|n| n.parse::<usize>().ok()) {
-                    Some(index) => problems.get(index).map(|p| p.id.clone()),
-                    None => Some(key),
-                })
-                .collect();
-        }
-        self.data.version = FORMAT_VERSION;
-        self.save();
     }
 
     /// Write atomically: to a temporary file first, then rename over the old
