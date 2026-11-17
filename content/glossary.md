@@ -8,6 +8,7 @@ standard form | A number written as a × 10^n with 1 ≤ a < 10, e.g. 3.2 × 10^
 expression | A combination of numbers, letters and operations with no equals sign, e.g. 3x + 6. | 1.2.2
 equation | A statement that two expressions are equal; solving it finds the values that make it true. | 1.2.2
 inequality | A statement that one value is less or greater than another, describing a range, e.g. x > 4. | 1.2.3
+interval notation | A range written with brackets: [ includes an end, ( excludes it, e.g. [1, 5). | 1.2.3
 gradient | Steepness: change in y divided by change in x. For many inputs, the vector of partial derivatives. | 1.3.2
 intercept | Where a line crosses the y-axis: the c in y = mx + c. | 1.3.1
 probability | How likely an event is, from 0 (impossible) to 1 (certain). | 1.4.1
