@@ -250,6 +250,10 @@ mod tests {
                             .map(|r| r.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", "))
                             .collect::<Vec<_>>()
                             .join("; "),
+                        Answer::Set { values, .. } if values.is_empty() => "{3.21}".to_string(),
+                        Answer::Set { values, .. } => {
+                            format!("{{{}}}", values.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", "))
+                        }
                     };
                     assert!(
                         !part.answer.check(&wrong).is_correct(),

@@ -21,6 +21,9 @@ pub enum Answer {
     /// A matrix, written `[[1, 2], [3, 4]]` or `1, 2; 3, 4`; compared
     /// element by element.
     Matrix { rows: Vec<Vec<f64>>, tol: f64 },
+    /// A set of numbers, written `{1, 2, 3}`: order and repeats don't
+    /// matter. `{}` or `∅` is the empty set.
+    Set { values: Vec<f64>, tol: f64 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +127,11 @@ impl Answer {
                 let rows = parse_matrix(body)?;
                 Ok(Answer::Matrix { rows, tol })
             }
+            "set" => {
+                let (body, tol) = split_tol(rest)?;
+                let values = parse_set(body, tol)?;
+                Ok(Answer::Set { values, tol })
+            }
             other => Err(format!("unknown answer kind '{other}'")),
         }
     }
@@ -139,6 +147,7 @@ impl Answer {
             Answer::List { .. } => "numbers separated by commas, e.g. 3, -1  (matrices: row by row)",
             Answer::Vector { .. } => "a vector, e.g. (3, -1, 2)",
             Answer::Matrix { .. } => "a matrix row by row, e.g. [[1, 2], [3, 4]] or 1, 2; 3, 4",
+            Answer::Set { .. } => "a set in any order, e.g. {1, 2, 3}  ({} for the empty set)",
         }
     }
 
@@ -157,6 +166,9 @@ impl Answer {
                 format!("({})", values.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>().join(", "))
             }
             Answer::Matrix { rows, .. } => fmt_matrix(rows, |v| fmt_num(v)),
+            Answer::Set { values, .. } => {
+                format!("{{{}}}", values.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>().join(", "))
+            }
         }
     }
 
@@ -170,6 +182,9 @@ impl Answer {
                 format!("({})", values.iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(", "))
             }
             Answer::Matrix { rows, .. } => fmt_matrix(rows, |v| format!("{v}")),
+            Answer::Set { values, .. } => {
+                format!("{{{}}}", values.iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(", "))
+            }
             Answer::Ineq { var, op, value } => format!("{var} {} {value}", op.symbol()),
             other => other.display(),
         }
@@ -253,6 +268,20 @@ impl Answer {
             Answer::Matrix { rows, tol } => match parse_matrix(input) {
                 Err(e) => Verdict::Invalid(e),
                 Ok(u) => check_matrix(rows, *tol, &u),
+            },
+            Answer::Set { values, tol } => match parse_set(input, *tol) {
+                Err(e) => Verdict::Invalid(e),
+                Ok(u) => {
+                    let has = |set: &[f64], x: f64| set.iter().any(|y| approx(x, *y, *tol));
+                    let missing = values.iter().filter(|x| !has(&u, **x)).count();
+                    let extra = u.iter().filter(|x| !has(values, **x)).count();
+                    match (missing, extra) {
+                        (0, 0) => Verdict::Correct,
+                        (m, 0) => Verdict::Incorrect(Some(format!("{m} element(s) missing"))),
+                        (0, e) => Verdict::Incorrect(Some(format!("{e} element(s) that don't belong"))),
+                        (m, e) => Verdict::Incorrect(Some(format!("{m} element(s) missing and {e} that don't belong"))),
+                    }
+                }
             },
         }
     }
@@ -361,6 +390,20 @@ fn parse_matrix(input: &str) -> Result<Vec<Vec<f64>>, String> {
         return Err("every row needs the same number of entries".into());
     }
     Ok(rows)
+}
+
+/// Parse a set: numbers in any order, with or without braces; repeats are
+/// dropped and the result is sorted. `{}`, `∅` and `empty` are the empty set.
+fn parse_set(input: &str, tol: f64) -> Result<Vec<f64>, String> {
+    let s = strip_assignment(input.trim());
+    let bare: String = s.chars().filter(|c| !c.is_whitespace() && !matches!(c, '{' | '}')).collect();
+    if matches!(bare.to_lowercase().as_str(), "" | "∅" | "empty" | "emptyset") {
+        return Ok(Vec::new());
+    }
+    let mut values = parse_list(s)?;
+    values.sort_by(f64::total_cmp);
+    values.dedup_by(|a, b| approx(*a, *b, tol));
+    Ok(values)
 }
 
 fn split_tol(rest: &str) -> Result<(&str, f64), String> {
@@ -732,8 +775,28 @@ mod tests {
     }
 
     #[test]
+    fn sets() {
+        let a = spec("set {3, 1, 2}");
+        for ok in ["{1, 2, 3}", "{3, 2, 1}", "1, 2, 3", "{1, 1, 2, 3, 3}", "S = {4/2, 1, 3}"] {
+            assert!(a.check(ok).is_correct(), "{ok}");
+        }
+        assert_eq!(a.display(), "{1, 2, 3}");
+        assert!(matches!(a.check("{1, 2}"), Verdict::Incorrect(Some(m)) if m == "1 element(s) missing"));
+        assert!(matches!(a.check("{1, 2, 3, 4}"), Verdict::Incorrect(Some(m)) if m.contains("don't belong")));
+        assert!(matches!(a.check("{1, 2, 5}"), Verdict::Incorrect(Some(m)) if m.contains("missing and")));
+        assert!(matches!(a.check("{1, two}"), Verdict::Invalid(_)));
+
+        let empty = spec("set {}");
+        for ok in ["{}", "{ }", "∅", "empty"] {
+            assert!(empty.check(ok).is_correct(), "{ok}");
+        }
+        assert!(!empty.check("{0}").is_correct());
+        assert!(!a.check("{}").is_correct());
+    }
+
+    #[test]
     fn every_answer_accepts_its_own_display() {
-        for s in ["num 5/8", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 2.5", "list 1, 2.5, -3", "vec 1, -2", "mat 1, 2; 3, 4"] {
+        for s in ["num 5/8", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 2.5", "list 1, 2.5, -3", "vec 1, -2", "mat 1, 2; 3, 4", "set {2, -1}", "set {}"] {
             let a = spec(s);
             assert!(a.check(&a.display()).is_correct(), "{s} -> {}", a.display());
         }
@@ -741,7 +804,7 @@ mod tests {
 
     #[test]
     fn every_answer_accepts_its_canonical_input() {
-        for s in ["num 1/3", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 1/3", "list 1/3, 2.5, -3", "vec 1/3, 0", "mat 1/3, 0; 0, 1/3"] {
+        for s in ["num 1/3", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 1/3", "list 1/3, 2.5, -3", "vec 1/3, 0", "mat 1/3, 0; 0, 1/3", "set {1/3, 2/3}"] {
             let a = spec(s);
             assert!(a.check(&a.canonical_input()).is_correct(), "{s} -> {}", a.canonical_input());
         }
