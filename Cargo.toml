@@ -8,13 +8,15 @@ default-run = "ml-academy"
 
 [features]
 # The native-window front-end (used for the Windows application).
-gui = ["dep:winit", "dep:softbuffer", "dep:fontdue"]
+gui = ["dep:winit", "dep:softbuffer", "dep:fontdue", "dep:arboard"]
 
 [dependencies]
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 fontdue = { version = "0.9.5", optional = true }
+# the system clipboard for the window app (text only, so no image crates)
+arboard = { version = "3.7.0", optional = true, default-features = false }
 softbuffer = { version = "0.4.8", optional = true }
 winit = { version = "0.30.13", optional = true }
 
