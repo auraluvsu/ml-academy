@@ -80,6 +80,8 @@ impl Home {
         match key.code {
             KeyCode::Char('q') => return Action::Quit,
             KeyCode::Char('?') => return Action::Help,
+            KeyCode::Char('x') => return Action::ExportProgress,
+            KeyCode::Char('i') => return Action::ImportProgress,
             KeyCode::Char('c') => {
                 // continue: the first lesson that is not yet complete is found by the caller's store,
                 // so here we simply reopen the selected lesson
@@ -283,7 +285,7 @@ impl Home {
         );
         f.render_widget(
             Paragraph::new(Span::styled(
-                " ↑↓ move · →/Enter open · ← modules · 1-6 jump to module · ? help · q quit",
+                " ↑↓ move · → open · ← back · 1-6 module · x export · i import · ? help · q quit",
                 theme::dim(),
             )),
             foot,
