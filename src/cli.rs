@@ -112,7 +112,8 @@ fn outline(out: &mut dyn Write) -> std::io::Result<()> {
 
 fn show_progress(out: &mut dyn Write) -> std::io::Result<()> {
     let course = load_course()?;
-    let store = Store::load(progress::default_path());
+    let mut store = Store::load(progress::default_path());
+    store.upgrade(&course);
     writeln!(out, "Progress file: {}", store.path.display())?;
     if let Some(e) = &store.last_error {
         writeln!(out, "warning: {e}")?;

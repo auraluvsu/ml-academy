@@ -51,7 +51,8 @@ const TICK: Duration = Duration::from_millis(50);
 const TOAST_TIME: Duration = Duration::from_secs(4);
 
 impl App {
-    pub fn new(course: Course, store: Store) -> Self {
+    pub fn new(course: Course, mut store: Store) -> Self {
+        store.upgrade(&course);
         let home = home::Home::new(&course, store.data.last_lesson.as_deref());
         let toast = store.last_error.clone().map(|e| (e, Instant::now()));
         App { course, store, home, stack: Vec::new(), toast, show_help: false, quit: false, total_missions: labs::total_missions() }

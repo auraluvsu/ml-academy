@@ -45,6 +45,9 @@ pub struct Progress {
 /// did, until `Store::upgrade` can map it to the problem's id.
 const INDEX_PREFIX: char = '#';
 
+/// Version 1 stored solved problems by position; version 2 stores their ids.
+pub const FORMAT_VERSION: u32 = 2;
+
 /// Accept problem ids (strings) and, from version 1 files, positions (numbers).
 fn problem_keys<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeSet<String>, D::Error> {
     #[derive(Deserialize)]
@@ -123,8 +126,32 @@ impl Store {
         if store.data.started_at == 0 {
             store.data.started_at = now();
         }
-        store.data.version = 1;
+        if store.data.lessons.is_empty() && store.data.labs.is_empty() {
+            store.data.version = FORMAT_VERSION;
+        }
         store
+    }
+
+    /// Bring a file written by an older version up to date against the
+    /// course it was recorded with. Version 1 problem positions become ids;
+    /// positions past the end of a lesson are dropped. Saves only if
+    /// something changed.
+    pub fn upgrade(&mut self, course: &Course) {
+        if self.data.version >= FORMAT_VERSION {
+            return;
+        }
+        for (lesson_id, entry) in &mut self.data.lessons {
+            let problems = course.lesson(lesson_id).map_or(&[][..], |l| l.problems.as_slice());
+            entry.solved = std::mem::take(&mut entry.solved)
+                .into_iter()
+                .filter_map(|key| match key.strip_prefix(INDEX_PREFIX).and_then(|n| n.parse::<usize>().ok()) {
+                    Some(index) => problems.get(index).map(|p| p.id.clone()),
+                    None => Some(key),
+                })
+                .collect();
+        }
+        self.data.version = FORMAT_VERSION;
+        self.save();
     }
 
     /// Write atomically: to a temporary file first, then rename over the old one.
@@ -331,6 +358,43 @@ mod tests {
         assert!(s.last_error.is_some());
         assert_eq!(std::fs::read_to_string(path.with_extension("json.bak")).unwrap(), "{ this is not json");
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn version_1_positions_are_upgraded_to_ids() {
+        let course = Course::load().unwrap();
+        let lesson = course.lessons().next().unwrap();
+        let path = temp_path("upgrade");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let v1 = format!(
+            r#"{{"version":1,"lessons":{{"{}":{{"read":true,"solved":[0,2,999]}},"m9.c9.l9":{{"solved":[1]}}}}}}"#,
+            lesson.id
+        );
+        std::fs::write(&path, v1).unwrap();
+
+        let mut s = Store::load(path.clone());
+        assert!(s.last_error.is_none(), "{:?}", s.last_error);
+        assert_eq!(s.data.version, 1);
+        s.upgrade(&course);
+        assert_eq!(s.data.version, FORMAT_VERSION);
+        let expected: BTreeSet<String> = [0, 2].iter().map(|&i| lesson.problems[i].id.clone()).collect();
+        assert_eq!(s.lesson(&lesson.id).unwrap().solved, expected, "position 999 does not exist and is dropped");
+        assert!(s.lesson("m9.c9.l9").unwrap().solved.is_empty(), "lessons that no longer exist keep no ticks");
+
+        // the upgrade is written back, and running it again changes nothing
+        let mut reloaded = Store::load(path.clone());
+        assert_eq!(reloaded.data.version, FORMAT_VERSION);
+        assert_eq!(reloaded.lesson(&lesson.id).unwrap().solved, expected);
+        reloaded.upgrade(&course);
+        assert_eq!(reloaded.lesson(&lesson.id).unwrap().solved, expected);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn new_files_start_at_the_current_version() {
+        let path = temp_path("fresh");
+        let s = Store::load(path.clone());
+        assert_eq!(s.data.version, FORMAT_VERSION);
     }
 
     #[test]
