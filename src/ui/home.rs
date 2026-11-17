@@ -80,6 +80,7 @@ impl Home {
         match key.code {
             KeyCode::Char('/') => return Action::OpenSearch,
             KeyCode::Char('m') => return Action::OpenBookmarks,
+            KeyCode::Char('s') => return Action::OpenStats,
             KeyCode::Char('g') => return Action::OpenGlossary,
             KeyCode::Char('q') => return Action::Quit,
             KeyCode::Char('?') => return Action::Help,
@@ -141,7 +142,7 @@ impl Home {
                     Span::styled("  from GCSE maths to neural networks, built from scratch", theme::title()),
                 ]),
                 Line::from(Span::styled(
-                    " Read, practise, then experiment.   / search · g glossary · m bookmarks",
+                    " Read, practise, experiment.   / search · g glossary · m bookmarks · s stats",
                     theme::dim(),
                 )),
             ])

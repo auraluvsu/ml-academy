@@ -5,6 +5,7 @@ pub mod home;
 pub mod lesson;
 pub mod markdown;
 pub mod practice;
+pub mod stats;
 pub mod theme;
 pub mod widgets;
 
@@ -29,6 +30,7 @@ pub enum Action {
     OpenSearch,
     OpenGlossary,
     OpenBookmarks,
+    OpenStats,
     OpenPractice(String),
     OpenLab(String),
     Help,
@@ -41,6 +43,7 @@ enum Screen {
     Practice(practice::PracticeView),
     Lab { id: &'static str, lab: Box<dyn Lab> },
     Finder(finder::FinderView),
+    Stats(stats::StatsView),
 }
 
 pub struct App {
@@ -135,6 +138,7 @@ impl App {
             Some(Screen::Lesson(view)) => view.on_key(key, &self.course, &mut self.store),
             Some(Screen::Practice(view)) => view.on_key(key, &self.course, &mut self.store),
             Some(Screen::Finder(view)) => view.on_key(key, &self.course),
+            Some(Screen::Stats(view)) => view.on_key(key, &self.course, &self.store),
             Some(Screen::Lab { lab, .. }) => match key.code {
                 KeyCode::Esc | KeyCode::Char('q') => Action::Back,
                 KeyCode::Char('?') => Action::Help,
@@ -155,6 +159,10 @@ impl App {
                 self.stack.push(Screen::Finder(finder::FinderView::new(finder::Kind::Glossary, &self.course)))
             }
             Action::OpenBookmarks => self.stack.push(Screen::Finder(finder::FinderView::bookmarks(&self.course, &self.store))),
+            Action::OpenStats => {
+                self.flush_time();
+                self.stack.push(Screen::Stats(stats::StatsView::new()));
+            }
             Action::None => {}
             Action::Quit => self.quit = true,
             Action::Help => self.show_help = true,
@@ -252,6 +260,7 @@ impl App {
             Some(Screen::Lesson(view)) => view.draw(f, area, &self.course, &mut self.store),
             Some(Screen::Practice(view)) => view.draw(f, area, &self.course, &self.store),
             Some(Screen::Finder(view)) => view.draw(f, area, &self.course),
+            Some(Screen::Stats(view)) => view.draw(f, area, &self.course, &self.store),
             Some(Screen::Lab { id, lab }) => {
                 let info = labs::info(id).expect("lab is registered");
                 let [head, body, foot] =
@@ -335,7 +344,7 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 - Progress is saved automatically to `~/.local/share/ml-academy/progress.json`.
 
 ## Keys — course map
-- `/` search every lesson and practice question, `g` the glossary of key terms, `m` your bookmarks (all open the lesson you pick)
+- `/` search every lesson and practice question, `g` the glossary of key terms, `m` your bookmarks (all open the lesson you pick), `s` your statistics
 - ↑/↓ move, →/Enter open, ← back to the module list
 - `c` continue where you left off, `?` this help, `q` quit
 - `x` export your progress to `ml-academy-progress.json` in your home folder (Documents on Windows); `i` merges that file back in — copy it between computers, or between the terminal and window apps
