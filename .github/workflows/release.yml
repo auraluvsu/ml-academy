@@ -2,9 +2,11 @@
 #
 #   git tag v1.1.0 && git push origin v1.1.0
 #
-# The tag must match `version` in Cargo.toml. Both binaries are built by
-# build.yml (tests first), then attached to the release with a SHA256SUMS
-# file and notes grouped from the conventional commits since the last tag.
+# The tag must match `version` in Cargo.toml. Everything is built by
+# build.yml (tests first): the Windows app, the Linux terminal app, the Linux
+# window app and the macOS app bundle. They are attached to the release with
+# a SHA256SUMS file and notes grouped from the conventional commits since the
+# last tag.
 name: Release
 
 on:
@@ -60,6 +62,8 @@ jobs:
           mv staging-ml-academy "ml-academy-$version-linux-x86_64/ml-academy"
           cp README.md "ml-academy-$version-linux-x86_64/"
           tar -czf "release/ml-academy-$version-linux-x86_64.tar.gz" "ml-academy-$version-linux-x86_64"
+          cp artifacts/ml-academy-gui-linux/ml-academy-gui-linux-x86_64.tar.gz "release/ml-academy-gui-$version-linux-x86_64.tar.gz"
+          cp artifacts/ml-academy-macos/ml-academy-macos-universal.zip "release/ml-academy-$version-macos-universal.zip"
           cd release
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
