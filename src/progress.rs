@@ -202,6 +202,37 @@ fn prune_backups(path: &Path, keep: usize) {
     }
 }
 
+/// What an import added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImportSummary {
+    pub new_problems: usize,
+    pub new_missions: usize,
+}
+
+impl std::fmt::Display for ImportSummary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if *self == (ImportSummary { new_problems: 0, new_missions: 0 }) {
+            return write!(f, "nothing new — everything in it was already here");
+        }
+        write!(f, "{} newly solved problem(s) and {} newly completed mission(s)", self.new_problems, self.new_missions)
+    }
+}
+
+/// Where the course map's export (`x`) writes and its import (`i`) reads:
+/// `ml-academy-progress.json` in the Documents folder on Windows and the
+/// home directory elsewhere, so it is easy to find and copy.
+pub fn transfer_path() -> PathBuf {
+    let home = if cfg!(windows) {
+        std::env::var_os("USERPROFILE").map(PathBuf::from).map(|h| {
+            let docs = h.join("Documents");
+            if docs.is_dir() { docs } else { h }
+        })
+    } else {
+        std::env::var_os("HOME").map(PathBuf::from)
+    };
+    home.unwrap_or_else(|| PathBuf::from(".")).join("ml-academy-progress.json")
+}
+
 #[derive(Debug)]
 pub struct Store {
     pub path: PathBuf,
@@ -246,6 +277,36 @@ impl Store {
         if self.data.upgrade(course) {
             self.save();
         }
+    }
+
+    /// Write a copy of the progress to `path` (for moving it to another
+    /// machine or to the other front-end), including anything another copy
+    /// of the app has saved meanwhile.
+    pub fn export_to(&mut self, path: &Path) -> Result<(), String> {
+        self.merge_from_disk();
+        let json = serde_json::to_string_pretty(&self.data).map_err(|e| e.to_string())?;
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+        }
+        std::fs::write(path, json).map_err(|e| format!("could not write {}: {e}", path.display()))
+    }
+
+    /// Merge progress exported elsewhere into this store and save. Nothing
+    /// already here is lost: the same rules apply as when two copies of the
+    /// app save at once. Files from older versions are upgraded first.
+    pub fn import_from(&mut self, path: &Path, course: &Course) -> Result<ImportSummary, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+        let mut theirs: Progress = serde_json::from_str(&text)
+            .map_err(|e| format!("{} is not an ML Academy progress file ({e})", path.display()))?;
+        theirs.upgrade(course);
+        let before = (self.data.lessons.values().map(|l| l.solved.len()).sum::<usize>(), self.missions_done());
+        self.data.merge(&theirs);
+        let after = (self.data.lessons.values().map(|l| l.solved.len()).sum::<usize>(), self.missions_done());
+        self.save();
+        if let Some(e) = self.last_error.take() {
+            return Err(e);
+        }
+        Ok(ImportSummary { new_problems: after.0 - before.0, new_missions: after.1 - before.1 })
     }
 
     /// Write atomically: to a temporary file first, then rename over the old
@@ -630,6 +691,57 @@ mod tests {
         assert_eq!(backups(&path).last(), Some(&newest));
         assert!(dir.join("progress.json.tmp").exists(), "other files are left alone");
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
+    fn export_then_import_merges_into_existing_progress() {
+        let course = Course::load().unwrap();
+        let lesson = course.lessons().next().unwrap();
+        let (q0, q1) = (&lesson.problems[0].id, &lesson.problems[1].id);
+
+        // machine A
+        let a_path = temp_path("export-a");
+        let mut a = Store::load(a_path.clone());
+        a.mark_solved(&lesson.id, q0, lesson.problems.len());
+        a.complete_mission("linreg", "converge");
+        let file = a_path.parent().unwrap().join("moved").join("ml-academy-progress.json");
+        a.export_to(&file).unwrap();
+
+        // machine B already has some progress of its own
+        let b_path = temp_path("export-b");
+        let mut b = Store::load(b_path.clone());
+        b.mark_solved(&lesson.id, q1, lesson.problems.len());
+        b.set_last_lesson("m2.c1.l1");
+        let summary = b.import_from(&file, &course).unwrap();
+        assert_eq!(summary, ImportSummary { new_problems: 1, new_missions: 1 });
+        assert!(b.is_solved(&lesson.id, q0) && b.is_solved(&lesson.id, q1));
+        assert_eq!(b.data.last_lesson.as_deref(), Some("m2.c1.l1"), "importing doesn't move you");
+        // saved, and importing again adds nothing
+        assert!(Store::load(b_path.clone()).is_solved(&lesson.id, q0));
+        assert_eq!(b.import_from(&file, &course).unwrap().to_string(), "nothing new — everything in it was already here");
+
+        for p in [a_path, b_path] {
+            let _ = std::fs::remove_dir_all(p.parent().unwrap().parent().unwrap());
+        }
+    }
+
+    #[test]
+    fn importing_a_version_1_file_maps_positions_to_ids() {
+        let course = Course::load().unwrap();
+        let lesson = course.lessons().next().unwrap();
+        let path = temp_path("import-v1");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let file = path.parent().unwrap().join("old.json");
+        std::fs::write(&file, format!(r#"{{"version":1,"lessons":{{"{}":{{"solved":[2]}}}}}}"#, lesson.id)).unwrap();
+        let mut s = Store::load(path.clone());
+        s.import_from(&file, &course).unwrap();
+        assert!(s.is_solved(&lesson.id, &lesson.problems[2].id));
+        assert!(!s.lesson(&lesson.id).unwrap().solved.iter().any(|k| k.starts_with(INDEX_PREFIX)));
+
+        std::fs::write(&file, "not json").unwrap();
+        assert!(s.import_from(&file, &course).unwrap_err().contains("not an ML Academy progress file"));
+        assert!(s.import_from(&file.with_extension("missing"), &course).unwrap_err().contains("could not read"));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
     #[test]
