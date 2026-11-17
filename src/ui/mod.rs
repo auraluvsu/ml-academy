@@ -531,7 +531,9 @@ mod tests {
         let _ = screen(&mut app, 120, 40);
         assert!(app.store.lesson(&first.id).unwrap().read);
 
-        // practise: answer every part of every problem correctly
+        // practise: answer every part of every problem correctly (the answers
+        // come from the lesson, so it must have no generated problems)
+        assert!(first.problems.iter().all(|p| p.template.is_none()));
         app.on_key(key(KeyCode::Char('p')));
         assert!(screen(&mut app, 120, 40).contains("Problem 1 of"));
         for problem in &first.problems {
