@@ -642,6 +642,10 @@ mod tests {
                 p.parts.iter().for_each(|part| check(&part.prompt));
             }
         }
+        for t in crate::curriculum::glossary::load(&course).unwrap() {
+            check(&t.term);
+            check(&t.definition);
+        }
         for lab in crate::labs::LABS {
             check(lab.title);
             check(lab.blurb);

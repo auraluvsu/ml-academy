@@ -78,6 +78,8 @@ impl Home {
     pub fn on_key(&mut self, key: KeyEvent, course: &Course) -> Action {
         let modules = course.modules.len();
         match key.code {
+            KeyCode::Char('/') => return Action::OpenSearch,
+            KeyCode::Char('g') => return Action::OpenGlossary,
             KeyCode::Char('q') => return Action::Quit,
             KeyCode::Char('?') => return Action::Help,
             KeyCode::Char('x') => return Action::ExportProgress,
@@ -138,7 +140,7 @@ impl Home {
                     Span::styled("  from GCSE maths to neural networks, built from scratch", theme::title()),
                 ]),
                 Line::from(Span::styled(
-                    " Read a lesson, practise until it sticks, then experiment in the labs. Everything runs offline.",
+                    " Read a lesson, practise, then experiment in the labs.   / search · g glossary",
                     theme::dim(),
                 )),
             ])
