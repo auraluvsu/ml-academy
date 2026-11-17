@@ -91,7 +91,7 @@ impl App {
         }
         let action = match self.stack.last_mut() {
             None => self.home.on_key(key, &self.course),
-            Some(Screen::Lesson(view)) => view.on_key(key, &self.course),
+            Some(Screen::Lesson(view)) => view.on_key(key, &self.course, &mut self.store),
             Some(Screen::Practice(view)) => view.on_key(key, &self.course, &mut self.store),
             Some(Screen::Finder(view)) => view.on_key(key, &self.course),
             Some(Screen::Lab { lab, .. }) => match key.code {
