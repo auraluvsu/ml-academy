@@ -18,6 +18,9 @@ pub enum Answer {
     List { values: Vec<f64>, tol: f64 },
     /// A vector, written `(1, -2, 3)` or `[1, -2, 3]`.
     Vector { values: Vec<f64>, tol: f64 },
+    /// A matrix, written `[[1, 2], [3, 4]]` or `1, 2; 3, 4`; compared
+    /// element by element.
+    Matrix { rows: Vec<Vec<f64>>, tol: f64 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,6 +119,11 @@ impl Answer {
                 let values = parse_list(body)?;
                 Ok(Answer::Vector { values, tol })
             }
+            "mat" => {
+                let (body, tol) = split_tol(rest)?;
+                let rows = parse_matrix(body)?;
+                Ok(Answer::Matrix { rows, tol })
+            }
             other => Err(format!("unknown answer kind '{other}'")),
         }
     }
@@ -130,6 +138,7 @@ impl Answer {
             Answer::Ineq { .. } => "an inequality, e.g. x > 3 or x <= -2",
             Answer::List { .. } => "numbers separated by commas, e.g. 3, -1  (matrices: row by row)",
             Answer::Vector { .. } => "a vector, e.g. (3, -1, 2)",
+            Answer::Matrix { .. } => "a matrix row by row, e.g. [[1, 2], [3, 4]] or 1, 2; 3, 4",
         }
     }
 
@@ -147,6 +156,7 @@ impl Answer {
             Answer::Vector { values, .. } => {
                 format!("({})", values.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>().join(", "))
             }
+            Answer::Matrix { rows, .. } => fmt_matrix(rows, |v| fmt_num(v)),
         }
     }
 
@@ -159,6 +169,7 @@ impl Answer {
             Answer::Vector { values, .. } => {
                 format!("({})", values.iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(", "))
             }
+            Answer::Matrix { rows, .. } => fmt_matrix(rows, |v| format!("{v}")),
             Answer::Ineq { var, op, value } => format!("{var} {} {value}", op.symbol()),
             other => other.display(),
         }
@@ -239,6 +250,10 @@ impl Answer {
                 Err(e) => Verdict::Invalid(e),
                 Ok(u) => check_vector(values, *tol, &u),
             },
+            Answer::Matrix { rows, tol } => match parse_matrix(input) {
+                Err(e) => Verdict::Invalid(e),
+                Ok(u) => check_matrix(rows, *tol, &u),
+            },
         }
     }
 }
@@ -270,6 +285,82 @@ fn check_vector(expected: &[f64], tol: f64, u: &[f64]) -> Verdict {
     }
     let right = u.iter().zip(expected).filter(|(a, b)| approx(**a, **b, tol)).count();
     Verdict::Incorrect(Some(format!("{right} of {} components are right", expected.len())))
+}
+
+fn shape(m: &[Vec<f64>]) -> (usize, usize) {
+    (m.len(), m.first().map_or(0, Vec::len))
+}
+
+fn transpose(m: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let (r, c) = shape(m);
+    (0..c).map(|j| (0..r).map(|i| m[i][j]).collect()).collect()
+}
+
+fn check_matrix(expected: &[Vec<f64>], tol: f64, u: &[Vec<f64>]) -> Verdict {
+    let same = |a: &[Vec<f64>], b: &[Vec<f64>]| {
+        shape(a) == shape(b) && a.iter().flatten().zip(b.iter().flatten()).all(|(x, y)| approx(*x, *y, tol))
+    };
+    if same(u, expected) {
+        return Verdict::Correct;
+    }
+    let (er, ec) = shape(expected);
+    if same(u, &transpose(expected)) {
+        return Verdict::Incorrect(Some("that's the transpose — rows and columns are swapped".into()));
+    }
+    if shape(u) != (er, ec) {
+        let (ur, uc) = shape(u);
+        return Verdict::Incorrect(Some(format!("expected a {er}×{ec} matrix, you gave {ur}×{uc}")));
+    }
+    let right = u.iter().flatten().zip(expected.iter().flatten()).filter(|(a, b)| approx(**a, **b, tol)).count();
+    Verdict::Incorrect(Some(format!("{right} of {} entries are right", er * ec)))
+}
+
+fn fmt_matrix(rows: &[Vec<f64>], num: impl Fn(f64) -> String) -> String {
+    let rows: Vec<String> =
+        rows.iter().map(|r| format!("[{}]", r.iter().map(|v| num(*v)).collect::<Vec<_>>().join(", "))).collect();
+    format!("[{}]", rows.join(", "))
+}
+
+/// Parse a matrix: nested brackets `[[1, 2], [3, 4]]`, or rows separated by
+/// `;` or new lines (`1, 2; 3, 4`, `[1 2; 3 4]`). Every row must be the
+/// same length.
+fn parse_matrix(input: &str) -> Result<Vec<Vec<f64>>, String> {
+    let s = strip_assignment(input.trim());
+    let rows: Vec<String> = if s.contains([';', '\n']) {
+        s.split([';', '\n']).map(str::to_string).collect()
+    } else {
+        // the bracketed groups inside the outer pair of brackets
+        let inner = s
+            .strip_prefix(['[', '('])
+            .and_then(|t| t.strip_suffix([']', ')']))
+            .filter(|t| t.trim_start().starts_with(['[', '(']))
+            .ok_or("write the matrix row by row, e.g. [[1, 2], [3, 4]] or 1, 2; 3, 4")?;
+        let mut groups = Vec::new();
+        let mut current: Option<String> = None;
+        for c in inner.chars() {
+            match (c, current.as_mut()) {
+                ('[' | '(', None) => current = Some(String::new()),
+                (']' | ')', Some(_)) => groups.push(current.take().unwrap_or_default()),
+                ('[' | '(' | ']' | ')', _) => return Err("the brackets in that matrix don't match up".into()),
+                (c, Some(g)) => g.push(c),
+                (',' | ' ', None) => {}
+                (c, None) => return Err(format!("unexpected '{c}' between the rows")),
+            }
+        }
+        if current.is_some() {
+            return Err("the brackets in that matrix don't match up".into());
+        }
+        groups
+    };
+    let rows: Vec<Vec<f64>> =
+        rows.iter().filter(|r| !r.trim().is_empty()).map(|r| parse_list(r)).collect::<Result<_, _>>()?;
+    if rows.is_empty() {
+        return Err("type the matrix row by row".into());
+    }
+    if rows.iter().any(|r| r.len() != rows[0].len()) {
+        return Err("every row needs the same number of entries".into());
+    }
+    Ok(rows)
 }
 
 fn split_tol(rest: &str) -> Result<(&str, f64), String> {
@@ -622,8 +713,27 @@ mod tests {
     }
 
     #[test]
+    fn matrices() {
+        let a = spec("mat [[1, 2, 3], [4, 5, 6]]");
+        assert_eq!(a, spec("mat 1, 2, 3; 4, 5, 6"));
+        for ok in ["[[1, 2, 3], [4, 5, 6]]", "[[1,2,3],[4,5,6]]", "1, 2, 3; 4, 5, 6", "[1 2 3; 4 5 6]", "((1, 2, 3), (4, 5, 6))", "A = [[2/2, 2, 3], [4, 5, 6]]", "1 2 3\n4 5 6"] {
+            assert!(a.check(ok).is_correct(), "{ok}");
+        }
+        assert_eq!(a.display(), "[[1, 2, 3], [4, 5, 6]]");
+        assert!(matches!(a.check("[[1, 4], [2, 5], [3, 6]]"), Verdict::Incorrect(Some(m)) if m.contains("transpose")));
+        assert!(matches!(a.check("[[1, 2], [4, 5]]"), Verdict::Incorrect(Some(m)) if m.contains("2×3") && m.contains("2×2")));
+        assert!(matches!(a.check("[[1, 2, 3], [4, 5, 7]]"), Verdict::Incorrect(Some(m)) if m.contains("5 of 6")));
+        assert!(matches!(a.check("1, 2, 3, 4, 5, 6"), Verdict::Invalid(_)));
+        assert!(matches!(a.check("[[1, 2, 3], [4, 5]]"), Verdict::Invalid(m) if m.contains("same number")));
+        assert!(matches!(a.check("[[1, 2], [3, 4]"), Verdict::Invalid(_)));
+        assert!(Answer::parse_spec("mat [[1, 2], [3]]").is_err());
+        let t = spec("mat 0.71, -0.71; 0.71, 0.71 ~0.01");
+        assert!(t.check("[[0.707, -0.707], [0.707, 0.707]]").is_correct());
+    }
+
+    #[test]
     fn every_answer_accepts_its_own_display() {
-        for s in ["num 5/8", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 2.5", "list 1, 2.5, -3", "vec 1, -2"] {
+        for s in ["num 5/8", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 2.5", "list 1, 2.5, -3", "vec 1, -2", "mat 1, 2; 3, 4"] {
             let a = spec(s);
             assert!(a.check(&a.display()).is_correct(), "{s} -> {}", a.display());
         }
@@ -631,7 +741,7 @@ mod tests {
 
     #[test]
     fn every_answer_accepts_its_canonical_input() {
-        for s in ["num 1/3", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 1/3", "list 1/3, 2.5, -3", "vec 1/3, 0"] {
+        for s in ["num 1/3", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 1/3", "list 1/3, 2.5, -3", "vec 1/3, 0", "mat 1/3, 0; 0, 1/3"] {
             let a = spec(s);
             assert!(a.check(&a.canonical_input()).is_correct(), "{s} -> {}", a.canonical_input());
         }

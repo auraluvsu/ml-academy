@@ -245,6 +245,11 @@ mod tests {
                         Answer::List { values, .. } | Answer::Vector { values, .. } => {
                             values.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", ")
                         }
+                        Answer::Matrix { rows, .. } => rows
+                            .iter()
+                            .map(|r| r.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", "))
+                            .collect::<Vec<_>>()
+                            .join("; "),
                     };
                     assert!(
                         !part.answer.check(&wrong).is_correct(),
