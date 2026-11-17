@@ -1,0 +1,75 @@
+# Publishes a GitHub Release when a version tag is pushed:
+#
+#   git tag v1.1.0 && git push origin v1.1.0
+#
+# The tag must match `version` in Cargo.toml. Both binaries are built by
+# build.yml (tests first), then attached to the release with a SHA256SUMS
+# file and notes grouped from the conventional commits since the last tag.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+            exit 1
+          fi
+
+  build:
+    name: Build
+    needs: version
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Name, package and checksum the files
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          mkdir release
+          cp artifacts/ml-academy-windows/ml-academy.exe "release/ml-academy-$version-windows-x86_64.exe"
+          install -m 755 artifacts/ml-academy-linux/ml-academy staging-ml-academy
+          mkdir "ml-academy-$version-linux-x86_64"
+          mv staging-ml-academy "ml-academy-$version-linux-x86_64/ml-academy"
+          cp README.md "ml-academy-$version-linux-x86_64/"
+          tar -czf "release/ml-academy-$version-linux-x86_64.tar.gz" "ml-academy-$version-linux-x86_64"
+          cd release
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Write the release notes
+        run: ./scripts/release-notes.sh "$GITHUB_REF_NAME" > notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --verify-tag \
+            --title "ML Academy ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md

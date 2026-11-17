@@ -6,12 +6,14 @@
 # - "linux" builds the terminal binary and uploads it.
 #
 # Download the results from the run's "Artifacts" section on GitHub.
+# release.yml also calls this workflow to build the files for a release.
 name: Build
 
 on:
   push:
     branches: [master]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
