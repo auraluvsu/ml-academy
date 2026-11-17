@@ -1,7 +1,8 @@
 //! Persistent learner progress, stored as JSON in
 //! `~/.local/share/ml-academy/progress.json`.
 
-use serde::{Deserialize, Serialize};
+use crate::curriculum::{Course, Lesson};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -15,8 +16,9 @@ pub struct LessonProgress {
     /// Best score in a single session.
     pub best_score: u32,
     pub total: u32,
-    /// Problems solved at least once (indices into the lesson's problem list).
-    pub solved: BTreeSet<usize>,
+    /// Ids of the problems solved at least once (see `Problem::id`).
+    #[serde(deserialize_with = "problem_keys")]
+    pub solved: BTreeSet<String>,
     pub last_attempt_at: u64,
 }
 
@@ -37,6 +39,72 @@ pub struct Progress {
     pub last_lesson: Option<String>,
     pub started_at: u64,
     pub updated_at: u64,
+}
+
+/// The prefix given to a problem stored by position, as version 1 files
+/// did, until `Store::upgrade` can map it to the problem's id.
+const INDEX_PREFIX: char = '#';
+
+/// Version 1 stored solved problems by position; version 2 stores their ids.
+pub const FORMAT_VERSION: u32 = 2;
+
+/// Accept problem ids (strings) and, from version 1 files, positions (numbers).
+fn problem_keys<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeSet<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Key {
+        Id(String),
+        Index(usize),
+    }
+    Ok(Vec::<Key>::deserialize(d)?
+        .into_iter()
+        .map(|k| match k {
+            Key::Id(id) => id,
+            Key::Index(i) => format!("{INDEX_PREFIX}{i}"),
+        })
+        .collect())
+}
+
+impl LessonProgress {
+    fn merge(&mut self, other: &LessonProgress) {
+        self.read |= other.read;
+        self.attempts = self.attempts.max(other.attempts);
+        self.best_score = self.best_score.max(other.best_score);
+        if self.total == 0 {
+            self.total = other.total;
+        }
+        self.solved.extend(other.solved.iter().cloned());
+        self.last_attempt_at = self.last_attempt_at.max(other.last_attempt_at);
+    }
+}
+
+impl LabProgress {
+    fn merge(&mut self, other: &LabProgress) {
+        self.visits = self.visits.max(other.visits);
+        self.missions.extend(other.missions.iter().cloned());
+    }
+}
+
+impl Progress {
+    /// Fold in progress saved by another copy of the app. Everything a
+    /// learner earns only grows, so the merge keeps the union of solved
+    /// problems and missions, the larger of each count and score, the
+    /// earlier start, and our own `last_lesson`.
+    pub fn merge(&mut self, other: &Progress) {
+        for (id, theirs) in &other.lessons {
+            self.lessons.entry(id.clone()).or_default().merge(theirs);
+        }
+        for (id, theirs) in &other.labs {
+            self.labs.entry(id.clone()).or_default().merge(theirs);
+        }
+        if self.last_lesson.is_none() {
+            self.last_lesson = other.last_lesson.clone();
+        }
+        if other.started_at != 0 && (self.started_at == 0 || other.started_at < self.started_at) {
+            self.started_at = other.started_at;
+        }
+        self.updated_at = self.updated_at.max(other.updated_at);
+    }
 }
 
 pub fn now() -> u64 {
@@ -68,6 +136,50 @@ fn data_dir(overridden: Option<PathBuf>, appdata: Option<PathBuf>, home: Option<
     home.unwrap_or_else(|| PathBuf::from(".")).join(".local").join("share").join("ml-academy")
 }
 
+/// How many backups of the progress file to keep; older ones are deleted.
+pub const KEEP_BACKUPS: usize = 5;
+
+/// Copy the file to `<name>.<unix-time>.bak` next to it, never overwriting
+/// an earlier backup (a `-2`, `-3`... suffix is added within one second),
+/// then delete all but the newest `KEEP_BACKUPS`. Returns the new backup.
+pub fn backup(path: &Path) -> std::io::Result<PathBuf> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let stamp = now();
+    let mut target = path.with_file_name(format!("{name}.{stamp}.bak"));
+    let mut n = 2;
+    while target.exists() {
+        target = path.with_file_name(format!("{name}.{stamp}-{n}.bak"));
+        n += 1;
+    }
+    std::fs::copy(path, &target)?;
+    prune_backups(path, KEEP_BACKUPS);
+    Ok(target)
+}
+
+/// The backups of a file, oldest first.
+pub fn backups(path: &Path) -> Vec<PathBuf> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut found: Vec<((u64, u32), PathBuf)> = entries
+        .filter_map(|e| {
+            let file = e.ok()?.file_name().to_string_lossy().into_owned();
+            let stamp = file.strip_prefix(&name)?.strip_prefix('.')?.strip_suffix(".bak")?;
+            let (secs, n) = stamp.split_once('-').unwrap_or((stamp, "1"));
+            Some(((secs.parse().ok()?, n.parse().ok()?), dir.join(file)))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|(_, p)| p).collect()
+}
+
+fn prune_backups(path: &Path, keep: usize) {
+    let all = backups(path);
+    for old in &all[..all.len().saturating_sub(keep)] {
+        let _ = std::fs::remove_file(old);
+    }
+}
+
 #[derive(Debug)]
 pub struct Store {
     pub path: PathBuf,
@@ -78,19 +190,17 @@ pub struct Store {
 
 impl Store {
     /// Load progress, starting fresh if the file is missing. A corrupt file
-    /// is preserved as `progress.json.bak` rather than silently overwritten.
+    /// is preserved with `backup` rather than silently overwritten.
     pub fn load(path: PathBuf) -> Store {
         let mut last_error = None;
         let data = match std::fs::read_to_string(&path) {
             Ok(text) => match serde_json::from_str::<Progress>(&text) {
                 Ok(p) => p,
                 Err(e) => {
-                    let backup = path.with_extension("json.bak");
-                    let _ = std::fs::copy(&path, &backup);
-                    last_error = Some(format!(
-                        "progress file was unreadable ({e}); a copy was kept at {}",
-                        backup.display()
-                    ));
+                    last_error = Some(match backup(&path) {
+                        Ok(copy) => format!("progress file was unreadable ({e}); a copy was kept at {}", copy.display()),
+                        Err(b) => format!("progress file was unreadable ({e}) and could not be backed up ({b})"),
+                    });
                     Progress::default()
                 }
             },
@@ -100,12 +210,40 @@ impl Store {
         if store.data.started_at == 0 {
             store.data.started_at = now();
         }
-        store.data.version = 1;
+        if store.data.lessons.is_empty() && store.data.labs.is_empty() {
+            store.data.version = FORMAT_VERSION;
+        }
         store
     }
 
-    /// Write atomically: to a temporary file first, then rename over the old one.
+    /// Bring a file written by an older version up to date against the
+    /// course it was recorded with. Version 1 problem positions become ids;
+    /// positions past the end of a lesson are dropped. Saves only if
+    /// something changed.
+    pub fn upgrade(&mut self, course: &Course) {
+        if self.data.version >= FORMAT_VERSION {
+            return;
+        }
+        for (lesson_id, entry) in &mut self.data.lessons {
+            let problems = course.lesson(lesson_id).map_or(&[][..], |l| l.problems.as_slice());
+            entry.solved = std::mem::take(&mut entry.solved)
+                .into_iter()
+                .filter_map(|key| match key.strip_prefix(INDEX_PREFIX).and_then(|n| n.parse::<usize>().ok()) {
+                    Some(index) => problems.get(index).map(|p| p.id.clone()),
+                    None => Some(key),
+                })
+                .collect();
+        }
+        self.data.version = FORMAT_VERSION;
+        self.save();
+    }
+
+    /// Write atomically: to a temporary file first, then rename over the old
+    /// one. Whatever is on disk is merged in first, so another copy of the
+    /// app running at the same time (the terminal and window front-ends, or
+    /// two terminals) doesn't lose its progress when this one saves.
     pub fn save(&mut self) {
+        self.merge_from_disk();
         self.data.updated_at = now();
         let result = (|| -> std::io::Result<()> {
             if let Some(dir) = self.path.parent() {
@@ -117,6 +255,20 @@ impl Store {
             std::fs::rename(&tmp, &self.path)
         })();
         self.last_error = result.err().map(|e| format!("could not save progress to {}: {e}", self.path.display()));
+    }
+
+    /// Merge the file's current contents into memory. A missing or
+    /// unreadable file is ignored: `load` already reported and backed it up.
+    fn merge_from_disk(&mut self) {
+        let Ok(text) = std::fs::read_to_string(&self.path) else { return };
+        let Ok(mut theirs) = serde_json::from_str::<Progress>(&text) else { return };
+        if theirs.version < self.data.version {
+            // positions from an older copy can't be trusted against our ids
+            for lesson in theirs.lessons.values_mut() {
+                lesson.solved.retain(|key| !key.starts_with(INDEX_PREFIX));
+            }
+        }
+        self.data.merge(&theirs);
     }
 
     pub fn reset(path: &Path) -> std::io::Result<bool> {
@@ -146,12 +298,22 @@ impl Store {
         }
     }
 
-    pub fn mark_solved(&mut self, id: &str, problem: usize, total: usize) {
+    pub fn mark_solved(&mut self, id: &str, problem: &str, total: usize) {
         let entry = self.data.lessons.entry(id.to_string()).or_default();
         entry.total = total as u32;
-        if entry.solved.insert(problem) {
+        if entry.solved.insert(problem.to_string()) {
             self.save();
         }
+    }
+
+    pub fn is_solved(&self, lesson: &str, problem: &str) -> bool {
+        self.lesson(lesson).is_some_and(|p| p.solved.contains(problem))
+    }
+
+    /// How many of the lesson's current problems have been solved. Ids of
+    /// problems that have since been removed from the course don't count.
+    pub fn solved_in(&self, lesson: &Lesson) -> usize {
+        self.lesson(&lesson.id).map_or(0, |p| lesson.problems.iter().filter(|q| p.solved.contains(&q.id)).count())
     }
 
     pub fn record_attempt(&mut self, id: &str, score: usize, total: usize) {
@@ -188,12 +350,12 @@ impl Store {
 
     /// A lesson counts as complete once read and at least 80 % of its
     /// problems have been solved.
-    pub fn lesson_complete(&self, id: &str, problems: usize) -> bool {
-        self.lesson(id).is_some_and(|p| p.read && p.solved.len() * 5 >= problems * 4)
+    pub fn lesson_complete(&self, lesson: &Lesson) -> bool {
+        self.lesson(&lesson.id).is_some_and(|p| p.read && self.solved_in(lesson) * 5 >= lesson.problems.len() * 4)
     }
 
-    pub fn problems_solved(&self) -> usize {
-        self.data.lessons.values().map(|l| l.solved.len()).sum()
+    pub fn problems_solved(&self, course: &Course) -> usize {
+        course.lessons().map(|l| self.solved_in(l)).sum()
     }
 }
 
@@ -213,8 +375,8 @@ mod tests {
         let mut s = Store::load(path.clone());
         assert!(s.data.lessons.is_empty());
         s.mark_read("m1.c1.l1");
-        s.mark_solved("m1.c1.l1", 0, 5);
-        s.mark_solved("m1.c1.l1", 3, 5);
+        s.mark_solved("m1.c1.l1", "a", 5);
+        s.mark_solved("m1.c1.l1", "d", 5);
         s.record_attempt("m1.c1.l1", 4, 5);
         s.record_attempt("m1.c1.l1", 2, 5);
         s.visit_lab("linreg");
@@ -229,10 +391,10 @@ mod tests {
         let l = loaded.lesson("m1.c1.l1").unwrap();
         assert!(l.read);
         assert_eq!((l.attempts, l.best_score, l.total), (2, 4, 5));
-        assert_eq!(l.solved.iter().copied().collect::<Vec<_>>(), vec![0, 3]);
+        assert_eq!(l.solved.iter().map(String::as_str).collect::<Vec<_>>(), vec!["a", "d"]);
+        assert!(loaded.is_solved("m1.c1.l1", "d") && !loaded.is_solved("m1.c1.l1", "b"));
         assert!(loaded.mission_done("linreg", "converge"));
         assert_eq!(loaded.missions_done(), 1);
-        assert_eq!(loaded.problems_solved(), 2);
         assert_eq!(loaded.data.last_lesson.as_deref(), Some("m1.c1.l1"));
 
         assert!(Store::reset(&path).unwrap());
@@ -250,19 +412,41 @@ mod tests {
         assert_eq!(data_dir(p("/custom"), p("/x"), p("/home/ada"), true), PathBuf::from("/custom"));
     }
 
+    /// A lesson `m1.c1.l1` whose five problems have the ids `q0`..`q4`.
+    pub(crate) fn five_problem_lesson() -> Lesson {
+        let mut src = String::from("%% CHAPTER: c\n%% LESSON: x\n%% PROBLEMS\n");
+        for i in 0..5 {
+            src.push_str(&format!("Q: question {i}\nI: q{i}\nA: num {i}\n"));
+        }
+        crate::curriculum::parser::parse_chapter(&src, 1, 1).unwrap().lessons.remove(0)
+    }
+
     #[test]
     fn completion_rule() {
         let path = temp_path("completion");
+        let lesson = five_problem_lesson();
         let mut s = Store::load(path.clone());
         for i in 0..4 {
-            s.mark_solved("x", i, 5);
+            s.mark_solved(&lesson.id, &format!("q{i}"), 5);
         }
-        assert!(!s.lesson_complete("x", 5), "must also be read");
-        s.mark_read("x");
-        assert!(s.lesson_complete("x", 5));
-        s.mark_read("y");
-        s.mark_solved("y", 0, 5);
-        assert!(!s.lesson_complete("y", 5));
+        assert!(!s.lesson_complete(&lesson), "must also be read");
+        s.mark_read(&lesson.id);
+        assert!(s.lesson_complete(&lesson));
+        assert_eq!(s.solved_in(&lesson), 4);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn removed_problems_do_not_count() {
+        let path = temp_path("removed");
+        let lesson = five_problem_lesson();
+        let mut s = Store::load(path.clone());
+        s.mark_read(&lesson.id);
+        for id in ["q0", "q1", "gone-1", "gone-2"] {
+            s.mark_solved(&lesson.id, id, 5);
+        }
+        assert_eq!(s.solved_in(&lesson), 2);
+        assert!(!s.lesson_complete(&lesson), "four ids are stored but only two problems still exist");
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
@@ -271,11 +455,171 @@ mod tests {
         let path = temp_path("corrupt");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "{ this is not json").unwrap();
-        let s = Store::load(path.clone());
+        let mut s = Store::load(path.clone());
         assert!(s.data.lessons.is_empty());
-        assert!(s.last_error.is_some());
-        assert_eq!(std::fs::read_to_string(path.with_extension("json.bak")).unwrap(), "{ this is not json");
+        assert!(s.last_error.as_deref().is_some_and(|e| e.contains(".bak")));
+        s.mark_read("a");
+
+        // the next corruption gets its own backup instead of replacing the first
+        std::fs::write(&path, "{ corrupt again").unwrap();
+        Store::load(path.clone());
+        let kept: Vec<String> = backups(&path).iter().map(|b| std::fs::read_to_string(b).unwrap()).collect();
+        assert_eq!(kept, ["{ this is not json", "{ corrupt again"]);
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn reordering_problems_keeps_ticks_on_the_same_problems() {
+        let path = temp_path("reorder");
+        let lesson = crate::curriculum::parser::parse_chapter(
+            "%% CHAPTER: c\n%% LESSON: x\n%% PROBLEMS\nQ: first\nA: num 1\nQ: second\nA: num 2\nQ: third\nA: num 3\n",
+            1,
+            1,
+        )
+        .unwrap()
+        .lessons
+        .remove(0);
+        let mut s = Store::load(path.clone());
+        s.mark_solved(&lesson.id, &lesson.problems[1].id, 3);
+
+        // an author moves "third" to the top and inserts a new problem
+        let edited = crate::curriculum::parser::parse_chapter(
+            "%% CHAPTER: c\n%% LESSON: x\n%% PROBLEMS\nQ: third\nA: num 3\nQ: new\nA: num 0\nQ: first\nA: num 1\nQ: second\nA: num 2\n",
+            1,
+            1,
+        )
+        .unwrap()
+        .lessons
+        .remove(0);
+        let reloaded = Store::load(path.clone());
+        let solved: Vec<&str> =
+            edited.problems.iter().filter(|p| reloaded.is_solved(&edited.id, &p.id)).map(|p| p.question.as_str()).collect();
+        assert_eq!(solved, vec!["second"]);
+        assert_eq!(reloaded.solved_in(&edited), 1);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn version_1_positions_are_upgraded_to_ids() {
+        let course = Course::load().unwrap();
+        let lesson = course.lessons().next().unwrap();
+        let path = temp_path("upgrade");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let v1 = format!(
+            r#"{{"version":1,"lessons":{{"{}":{{"read":true,"solved":[0,2,999]}},"m9.c9.l9":{{"solved":[1]}}}}}}"#,
+            lesson.id
+        );
+        std::fs::write(&path, v1).unwrap();
+
+        let mut s = Store::load(path.clone());
+        assert!(s.last_error.is_none(), "{:?}", s.last_error);
+        assert_eq!(s.data.version, 1);
+        s.upgrade(&course);
+        assert_eq!(s.data.version, FORMAT_VERSION);
+        let expected: BTreeSet<String> = [0, 2].iter().map(|&i| lesson.problems[i].id.clone()).collect();
+        assert_eq!(s.lesson(&lesson.id).unwrap().solved, expected, "position 999 does not exist and is dropped");
+        assert!(s.lesson("m9.c9.l9").unwrap().solved.is_empty(), "lessons that no longer exist keep no ticks");
+
+        // the upgrade is written back, and running it again changes nothing
+        let mut reloaded = Store::load(path.clone());
+        assert_eq!(reloaded.data.version, FORMAT_VERSION);
+        assert_eq!(reloaded.lesson(&lesson.id).unwrap().solved, expected);
+        reloaded.upgrade(&course);
+        assert_eq!(reloaded.lesson(&lesson.id).unwrap().solved, expected);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn new_files_start_at_the_current_version() {
+        let path = temp_path("fresh");
+        let s = Store::load(path.clone());
+        assert_eq!(s.data.version, FORMAT_VERSION);
+    }
+
+    #[test]
+    fn two_stores_on_one_file_keep_both_sets_of_changes() {
+        let path = temp_path("concurrent");
+        let mut terminal = Store::load(path.clone());
+        let mut window = Store::load(path.clone());
+
+        terminal.mark_read("a");
+        terminal.mark_solved("a", "q1", 5);
+        terminal.record_attempt("a", 3, 5);
+        assert!(terminal.complete_mission("linreg", "converge"));
+
+        // the window app started before any of that was saved
+        window.mark_solved("a", "q2", 5);
+        window.mark_solved("b", "q9", 5);
+        window.record_attempt("a", 1, 5);
+        assert!(window.complete_mission("linreg", "overfit"));
+        window.visit_lab("mlp");
+
+        terminal.mark_solved("a", "q3", 5);
+        assert!(terminal.last_error.is_none() && window.last_error.is_none());
+
+        let merged = Store::load(path.clone());
+        let a = merged.lesson("a").unwrap();
+        assert!(a.read);
+        assert_eq!(a.solved.iter().map(String::as_str).collect::<Vec<_>>(), vec!["q1", "q2", "q3"]);
+        assert_eq!(a.best_score, 3);
+        assert!(merged.is_solved("b", "q9"));
+        assert!(merged.mission_done("linreg", "converge") && merged.mission_done("linreg", "overfit"));
+        assert_eq!(merged.data.labs["mlp"].visits, 1);
+        // the saving copy also sees the other's progress in memory
+        assert!(terminal.is_solved("b", "q9"));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn merge_keeps_the_larger_values_and_our_place() {
+        let mut ours = Progress { started_at: 200, last_lesson: Some("ours".into()), ..Default::default() };
+        ours.lessons.insert("a".into(), LessonProgress { attempts: 2, best_score: 4, total: 5, ..Default::default() });
+        let mut theirs = Progress { started_at: 100, last_lesson: Some("theirs".into()), ..Default::default() };
+        theirs.lessons.insert(
+            "a".into(),
+            LessonProgress { read: true, attempts: 3, best_score: 2, total: 5, last_attempt_at: 9, ..Default::default() },
+        );
+        ours.merge(&theirs);
+        let a = &ours.lessons["a"];
+        assert_eq!((a.read, a.attempts, a.best_score, a.last_attempt_at), (true, 3, 4, 9));
+        assert_eq!(ours.started_at, 100);
+        assert_eq!(ours.last_lesson.as_deref(), Some("ours"));
+    }
+
+    #[test]
+    fn backups_never_overwrite_each_other() {
+        let path = temp_path("backups");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut made = Vec::new();
+        for i in 0..3 {
+            std::fs::write(&path, format!("version {i}")).unwrap();
+            made.push(backup(&path).unwrap());
+        }
+        assert_eq!(backups(&path), made, "listed oldest first");
+        for (i, b) in made.iter().enumerate() {
+            assert_eq!(std::fs::read_to_string(b).unwrap(), format!("version {i}"));
+        }
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn only_the_newest_backups_are_kept() {
+        let path = temp_path("prune");
+        let dir = path.parent().unwrap();
+        std::fs::create_dir_all(dir).unwrap();
+        for stamp in [100, 300, 200, 400, 500, 600] {
+            std::fs::write(dir.join(format!("progress.json.{stamp}.bak")), "old").unwrap();
+        }
+        std::fs::write(dir.join("progress.json.tmp"), "not a backup").unwrap();
+        std::fs::write(&path, "current").unwrap();
+        let newest = backup(&path).unwrap();
+        let names: Vec<String> =
+            backups(&path).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names.len(), KEEP_BACKUPS);
+        assert_eq!(names[..4], ["progress.json.300.bak", "progress.json.400.bak", "progress.json.500.bak", "progress.json.600.bak"]);
+        assert_eq!(backups(&path).last(), Some(&newest));
+        assert!(dir.join("progress.json.tmp").exists(), "other files are left alone");
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
     #[test]
