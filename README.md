@@ -129,7 +129,8 @@ src/gui/            the window front-end: colour scheme, pixel renderer, key map
 assets/fonts/       Adwaita Mono (SIL Open Font License), embedded in the window front-end
 assets/windows/     icon and version resources for the .exe
 assets/icons/       the app icon as PNG; assets/linux/ (desktop entry, installer), assets/macos/ (Info.plist)
-scripts/            build-windows.sh, package-linux-gui.sh, package-macos.sh, release-notes.sh
+                    (packaged by scripts/package-linux-gui.sh and scripts/package-macos.sh)
+scripts/            build-windows.sh, release-notes.sh
 .github/workflows/  build.yml: test, then build both binaries on every push to master
                     release.yml: publish a GitHub Release for every v* tag
 ```
