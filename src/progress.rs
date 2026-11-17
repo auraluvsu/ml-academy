@@ -25,6 +25,14 @@ pub struct LessonProgress {
     /// The fewest hints used when solving each problem, by id.
     pub fewest_hints: BTreeMap<String, u32>,
     pub last_attempt_at: u64,
+    pub bookmarked: bool,
+    /// When `bookmarked` last changed (ms since 1970), so that merging keeps
+    /// the latest choice — an un-bookmark must not be undone by an older copy.
+    pub bookmarked_at: u64,
+    /// The learner's own note on the lesson.
+    pub note: String,
+    /// When `note` last changed (ms since 1970).
+    pub note_at: u64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -92,6 +100,15 @@ impl LessonProgress {
         }
         self.solved.extend(other.solved.iter().cloned());
         self.last_attempt_at = self.last_attempt_at.max(other.last_attempt_at);
+        // the newer bookmark and note win; on a tie, keep ours
+        if other.bookmarked_at > self.bookmarked_at {
+            self.bookmarked = other.bookmarked;
+            self.bookmarked_at = other.bookmarked_at;
+        }
+        if other.note_at > self.note_at {
+            self.note = other.note.clone();
+            self.note_at = other.note_at;
+        }
     }
 }
 
@@ -150,6 +167,11 @@ impl Progress {
 /// quarter, down to a quarter, so a solve always counts for something.
 pub fn credit(hints: usize) -> f64 {
     (1.0 - 0.25 * hints as f64).max(0.25)
+}
+
+/// Milliseconds since 1970, for ordering edits that can be undone.
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 pub fn now() -> u64 {
@@ -385,6 +407,40 @@ impl Store {
         }
     }
 
+    /// Bookmark the lesson, or remove its bookmark. Returns the new state.
+    pub fn toggle_bookmark(&mut self, id: &str) -> bool {
+        let entry = self.data.lessons.entry(id.to_string()).or_default();
+        entry.bookmarked = !entry.bookmarked;
+        entry.bookmarked_at = now_ms().max(entry.bookmarked_at + 1);
+        let state = entry.bookmarked;
+        self.save();
+        state
+    }
+
+    pub fn is_bookmarked(&self, id: &str) -> bool {
+        self.lesson(id).is_some_and(|p| p.bookmarked)
+    }
+
+    /// Ids of the bookmarked lessons, in no particular order.
+    pub fn bookmarks(&self) -> impl Iterator<Item = &str> {
+        self.data.lessons.iter().filter(|(_, p)| p.bookmarked).map(|(id, _)| id.as_str())
+    }
+
+    /// Replace the lesson's note (an empty string removes it).
+    pub fn set_note(&mut self, id: &str, note: &str) {
+        let note = note.trim_end();
+        let entry = self.data.lessons.entry(id.to_string()).or_default();
+        if entry.note != note {
+            entry.note = note.to_string();
+            entry.note_at = now_ms().max(entry.note_at + 1);
+            self.save();
+        }
+    }
+
+    pub fn note(&self, id: &str) -> &str {
+        self.lesson(id).map_or("", |p| p.note.as_str())
+    }
+
     pub fn set_last_lesson(&mut self, id: &str) {
         if self.data.last_lesson.as_deref() != Some(id) {
             self.data.last_lesson = Some(id.to_string());
@@ -553,6 +609,34 @@ mod tests {
         assert_eq!(merged.lessons["a"].best_credit, 4.5);
         assert_eq!(merged.lessons["a"].fewest_hints.get("q2"), Some(&1));
         assert_eq!(merged.lessons["a"].fewest_hints.get("q1"), Some(&0));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn bookmarks_and_notes_keep_the_latest_change() {
+        let path = temp_path("bookmarks");
+        let mut a = Store::load(path.clone());
+        assert!(a.toggle_bookmark("l1"));
+        a.set_note("l1", "remember the chain rule\n\n");
+        assert_eq!(a.note("l1"), "remember the chain rule", "trailing blank lines are dropped");
+        assert!(a.is_bookmarked("l1"));
+
+        // another copy of the app, started after that, un-bookmarks and edits
+        let mut b = Store::load(path.clone());
+        assert!(!b.toggle_bookmark("l1"));
+        b.set_note("l1", "chain rule: multiply the rates");
+        // ...and when the first copy saves again, the later changes survive
+        a.mark_read("l2");
+        assert!(!a.is_bookmarked("l1"), "an older bookmark doesn't come back");
+        assert_eq!(a.note("l1"), "chain rule: multiply the rates");
+
+        let reloaded = Store::load(path.clone());
+        assert!(!reloaded.is_bookmarked("l1") && reloaded.bookmarks().count() == 0);
+        let mut c = reloaded;
+        c.toggle_bookmark("l3");
+        c.set_note("l1", "");
+        assert_eq!(c.bookmarks().collect::<Vec<_>>(), vec!["l3"]);
+        assert_eq!(Store::load(path.clone()).note("l1"), "");
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 

@@ -1,10 +1,11 @@
-//! Search and glossary: a query box over a list of results, each of which
-//! opens a lesson.
+//! Search, the glossary and bookmarks: a query box over a list of results,
+//! each of which opens a lesson.
 
 use super::{Action, theme};
 use crate::curriculum::Course;
 use crate::curriculum::glossary::{self, Term};
 use crate::curriculum::search::{self, Place};
+use crate::progress::Store;
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -16,6 +17,7 @@ use ratatui::widgets::{Block, List, ListItem, ListState, Padding, Paragraph};
 pub enum Kind {
     Search,
     Glossary,
+    Bookmarks,
 }
 
 /// One row: up to two lines of text and the lesson it opens.
@@ -30,12 +32,21 @@ pub struct FinderView {
     selected: usize,
     /// The glossary's terms, or why they couldn't be loaded.
     glossary: Result<Vec<Term>, String>,
+    /// Bookmarked lessons (in course order) with their notes.
+    bookmarks: Vec<(String, String)>,
 }
 
 impl FinderView {
     pub fn new(kind: Kind, course: &Course) -> Self {
         let glossary = if kind == Kind::Glossary { glossary::load(course) } else { Ok(Vec::new()) };
-        FinderView { kind, query: String::new(), selected: 0, glossary }
+        FinderView { kind, query: String::new(), selected: 0, glossary, bookmarks: Vec::new() }
+    }
+
+    /// The bookmarked lessons as they are now.
+    pub fn bookmarks(course: &Course, store: &Store) -> Self {
+        let bookmarks =
+            course.lessons().filter(|l| store.is_bookmarked(&l.id)).map(|l| (l.id.clone(), store.note(&l.id).to_string())).collect();
+        FinderView { bookmarks, ..FinderView::new(Kind::Bookmarks, course) }
     }
 
     fn rows(&self, course: &Course, width: usize) -> Vec<Row> {
@@ -62,6 +73,31 @@ impl FinderView {
                     }
                 })
                 .collect(),
+            Kind::Bookmarks => {
+                let q = self.query.trim().to_lowercase();
+                self.bookmarks
+                    .iter()
+                    .filter(|(id, note)| q.is_empty() || lesson_name(id).to_lowercase().contains(&q) || note.to_lowercase().contains(&q))
+                    .map(|(id, note)| {
+                        let first: String = note.lines().next().unwrap_or("").chars().take(width.saturating_sub(6)).collect();
+                        let more = if note.lines().count() > 1 { " …" } else { "" };
+                        Row {
+                            lines: vec![
+                                Line::from(vec![
+                                    Span::styled("★ ", Style::new().fg(theme::HEADING)),
+                                    Span::styled(lesson_name(id), Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD)),
+                                ]),
+                                if note.is_empty() {
+                                    Line::from(Span::styled("   no note — press e in the lesson to add one", theme::dim()))
+                                } else {
+                                    Line::from(Span::styled(format!("   {first}{more}"), Style::new().fg(theme::TEXT)))
+                                },
+                            ],
+                            lesson: id.clone(),
+                        }
+                    })
+                    .collect()
+            }
             Kind::Glossary => {
                 let q = self.query.trim().to_lowercase();
                 self.glossary
@@ -123,6 +159,7 @@ impl FinderView {
         let (title, empty_hint) = match self.kind {
             Kind::Search => (" Search lessons and questions ", "Type a word or two, e.g. gradient descent"),
             Kind::Glossary => (" Glossary — type to filter ", "No term or definition matches that"),
+            Kind::Bookmarks => (" Bookmarks — type to filter ", "No bookmarks match that"),
         };
         f.render_widget(
             Paragraph::new(Line::from(vec![
@@ -148,6 +185,9 @@ impl FinderView {
             let hint = match (&self.glossary, self.kind) {
                 (Err(e), _) => format!("The glossary couldn't be loaded: {e}"),
                 (_, Kind::Search) if !self.query.trim().is_empty() => "No lesson contains all of those words".to_string(),
+                (_, Kind::Bookmarks) if self.bookmarks.is_empty() => {
+                    "No bookmarks yet — press m in a lesson to bookmark it".to_string()
+                }
                 _ => empty_hint.to_string(),
             };
             f.render_widget(Paragraph::new(Span::styled(hint, theme::dim())).block(block), list);
@@ -211,6 +251,30 @@ mod tests {
         typed(&mut app, "logit");
         app.on_key(key(KeyCode::Enter));
         assert!(screen(&mut app, 100, 30).contains("The sigmoid function: from scores to probabilities"));
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn bookmarks_list_opens_the_lesson() {
+        let mut app = app("finder-bookmarks");
+        app.on_key(key(KeyCode::Char('m')));
+        assert!(screen(&mut app, 100, 30).contains("No bookmarks yet"));
+        app.on_key(key(KeyCode::Esc));
+
+        let lessons: Vec<String> = app.course.lessons().map(|l| l.id.clone()).collect();
+        app.store.toggle_bookmark(&lessons[5]);
+        app.store.toggle_bookmark(&lessons[2]);
+        app.store.set_note(&lessons[5], "come back to this\nsecond line");
+        assert!(screen(&mut app, 100, 30).contains("★"), "the course map marks bookmarked lessons");
+        app.on_key(key(KeyCode::Char('m')));
+        let s = screen(&mut app, 100, 30);
+        assert!(s.contains("2 results") && s.contains("come back to this …") && s.contains("no note"), "{s}");
+        // course order, so the first is lessons[2]
+        assert!(s.find(&app.course.lesson(&lessons[2]).unwrap().title).unwrap() < s.find("come back").unwrap());
+        typed(&mut app, "come back");
+        assert!(screen(&mut app, 100, 30).contains("1 result"));
+        app.on_key(key(KeyCode::Enter));
+        assert!(screen(&mut app, 100, 30).contains(&app.course.lesson(&lessons[5]).unwrap().title));
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
     }
 }
