@@ -56,7 +56,8 @@ terminal version with an embedded font, so the layout and controls are
 identical. Progress is saved to `%APPDATA%\ml-academy\progress.json`.
 
 Extra keys in the window: `Ctrl` `+` / `Ctrl` `-` / `Ctrl` `0` zoom, `F11`
-full screen.
+full screen. The zoom, window size and position, and whether it was maximised or
+full screen, are remembered in `window.json` next to `progress.json`.
 
 Download it from the repository's *Releases* page. Between releases, every
 push to `master` also rebuilds it: download `ml-academy-windows` from the
