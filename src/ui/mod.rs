@@ -6,6 +6,7 @@ pub mod markdown;
 pub mod practice;
 pub mod theme;
 pub mod widgets;
+pub mod clipboard;
 
 use crate::curriculum::Course;
 use crate::labs::{self, Lab};
