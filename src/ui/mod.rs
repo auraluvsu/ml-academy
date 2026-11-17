@@ -293,7 +293,7 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 
 ## Keys — practice
 - Type your answer and press Enter. Fractions (`3/4`), decimals and sums (`2*3+1`) all work.
-- Tab shows a hint, F2 reveals the worked solution (the problem then counts as unsolved), Ctrl+N skips
+- Tab shows a hint (each hint costs a quarter of that problem's mark, down to a quarter), F2 reveals the worked solution (the problem then counts as unsolved), Ctrl+N skips
 - PgUp/PgDn scroll the feedback, Esc leaves practice
 
 ## Typing maths

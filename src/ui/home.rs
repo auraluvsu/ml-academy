@@ -251,7 +251,7 @@ impl Home {
                         "{} · {} problems · best session {}/{} · {} session(s) · {} solved",
                         if p.read { "read ✔" } else { "not finished reading" },
                         l.problems.len(),
-                        p.best_score,
+                        crate::engine::answer::fmt_num(p.best_session()),
                         l.problems.len(),
                         p.attempts,
                         store.solved_in(l)

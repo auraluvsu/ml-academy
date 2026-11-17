@@ -4,7 +4,8 @@
 use super::{Action, markdown, theme};
 use crate::curriculum::{Course, Lesson};
 use crate::engine::answer::Verdict;
-use crate::progress::Store;
+use crate::engine::answer::fmt_num;
+use crate::progress::{self, Store};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -38,6 +39,8 @@ pub struct PracticeView {
     feedback: Option<(Tone, String)>,
     /// Outcome per problem: Some(true) solved, Some(false) revealed/skipped.
     results: Vec<Option<bool>>,
+    /// Hints on screen when each problem was finished.
+    hints_used: Vec<usize>,
     /// Answers accepted so far for the current problem's earlier steps.
     accepted: Vec<String>,
     scroll: u16,
@@ -56,14 +59,22 @@ impl PracticeView {
             wrong_attempts: 0,
             feedback: None,
             results: vec![None; lesson.problems.len()],
+            hints_used: vec![0; lesson.problems.len()],
             accepted: Vec::new(),
             scroll: 0,
             recorded: false,
         }
     }
 
+    /// Problems solved this session.
     fn score(&self) -> usize {
         self.results.iter().filter(|r| **r == Some(true)).count()
+    }
+
+    /// The session score with hint use counted: each solve is worth
+    /// `progress::credit` of the hints it needed.
+    fn credit(&self) -> f64 {
+        self.results.iter().zip(&self.hints_used).filter(|(r, _)| **r == Some(true)).map(|(_, &h)| progress::credit(h)).sum()
     }
 
     fn start_problem(&mut self, index: usize) {
@@ -80,10 +91,11 @@ impl PracticeView {
 
     fn finish_problem(&mut self, solved: bool, lesson: &Lesson, store: &mut Store) {
         self.results[self.index] = Some(solved);
+        self.hints_used[self.index] = self.hints_shown;
         self.phase = Phase::Review;
         self.scroll = 0;
         if solved {
-            store.mark_solved(&lesson.id, &lesson.problems[self.index].id, lesson.problems.len());
+            store.mark_solved_with_hints(&lesson.id, &lesson.problems[self.index].id, self.hints_shown, lesson.problems.len());
         }
     }
 
@@ -93,7 +105,7 @@ impl PracticeView {
         } else {
             self.phase = Phase::Summary;
             if !self.recorded {
-                store.record_attempt(&lesson.id, self.score(), lesson.problems.len());
+                store.record_attempt(&lesson.id, self.score(), self.credit(), lesson.problems.len());
                 self.recorded = true;
             }
         }
@@ -354,9 +366,13 @@ impl PracticeView {
     fn draw_summary(&self, f: &mut Frame, area: Rect, course: &Course, lesson: &Lesson, store: &Store) {
         let total = lesson.problems.len();
         let score = self.score();
+        let credit = self.credit();
+        let hints: usize = self.results.iter().zip(&self.hints_used).filter(|(r, _)| **r == Some(true)).map(|(_, h)| h).sum();
         let pct = if total == 0 { 0 } else { score * 100 / total };
+        let credit_pct = if total == 0 { 0.0 } else { credit * 100.0 / total as f64 };
         let (verdict, color) = match pct {
-            100 => ("Perfect — every problem solved without the solution.", theme::GOOD),
+            100 if hints == 0 => ("Perfect — every problem solved without hints or the solution.", theme::GOOD),
+            100 => ("Every problem solved. Try again without hints for full marks.", theme::GOOD),
             80..=99 => ("Strong work. This lesson's practice counts as complete.", theme::GOOD),
             50..=79 => ("Good progress. Re-read the worked solutions you needed, then press r to retry.", theme::HEADING),
             _ => ("Not there yet — that's normal. Re-read the lesson, then press r to try again.", theme::HEADING),
@@ -366,14 +382,34 @@ impl PracticeView {
             Line::default(),
             Line::from(vec![
                 Span::raw("Score: "),
-                Span::styled(format!("{score} / {total}  ({pct}%)"), Style::new().fg(color).add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    format!("{} / {total}  ({credit_pct:.0}%)", fmt_num(credit)),
+                    Style::new().fg(color).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    format!(
+                        "  · {score} solved{}",
+                        match hints {
+                            0 => String::new(),
+                            1 => ", 1 hint used (each hint costs ¼)".into(),
+                            n => format!(", {n} hints used (each hint costs ¼)"),
+                        }
+                    ),
+                    theme::dim(),
+                ),
             ]),
             Line::from(Span::styled(verdict, Style::new().fg(color))),
             Line::default(),
         ];
         for (i, (r, p)) in self.results.iter().zip(&lesson.problems).enumerate() {
+            let hint_note = match self.hints_used[i] {
+                n if *r != Some(true) || n == 0 => String::new(),
+                1 => " (1 hint)".into(),
+                n => format!(" ({n} hints)"),
+            };
             let first_line = p.question.lines().next().unwrap_or("");
-            let short: String = first_line.chars().take(area.width.saturating_sub(16) as usize).collect();
+            let room = (area.width as usize).saturating_sub(16 + hint_note.chars().count());
+            let short: String = first_line.chars().take(room).collect();
             lines.push(Line::from(vec![
                 match r {
                     Some(true) => Span::styled(" ✔ ", Style::new().fg(theme::GOOD)),
@@ -381,6 +417,7 @@ impl PracticeView {
                 },
                 Span::styled(format!("{:>2}. ", i + 1), theme::dim()),
                 Span::raw(short),
+                Span::styled(hint_note, theme::dim()),
             ]));
         }
         lines.push(Line::default());
@@ -390,7 +427,7 @@ impl PracticeView {
                     "All-time: {} of {} problems solved at least once · best session {}/{} · {} session(s)",
                     store.solved_in(lesson),
                     total,
-                    p.best_score,
+                    fmt_num(p.best_session()),
                     total,
                     p.attempts
                 ),
@@ -468,6 +505,38 @@ mod tests {
         assert_eq!(view.index, 2);
         assert_eq!(view.score(), 0);
         assert!(store.lesson(&lesson.id).is_none_or(|p| p.solved.is_empty()));
+        let _ = std::fs::remove_dir_all(store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn hints_reduce_the_session_score() {
+        let course = Course::load().unwrap();
+        let mut store = temp_store("practice-hints");
+        let lesson = course.lessons().find(|l| l.problems.len() >= 2 && !l.problems[0].hints.is_empty()).unwrap();
+        let mut view = PracticeView::new(lesson);
+        // a hint on the first problem, none on the rest
+        view.on_key(key(KeyCode::Tab), &course, &mut store);
+        assert_eq!(view.hints_shown, 1);
+        for i in 0..lesson.problems.len() {
+            for part in &lesson.problems[i].parts {
+                typed(&mut view, &correct(part), &course, &mut store);
+                view.on_key(key(KeyCode::Enter), &course, &mut store);
+            }
+            view.on_key(key(KeyCode::Enter), &course, &mut store);
+        }
+        let total = lesson.problems.len();
+        assert_eq!(view.score(), total);
+        assert_eq!(view.credit(), total as f64 - 0.25);
+        assert_eq!(store.fewest_hints(&lesson.id, &lesson.problems[0].id), Some(1));
+        assert_eq!(store.fewest_hints(&lesson.id, &lesson.problems[1].id), Some(0));
+        assert_eq!(store.lesson(&lesson.id).unwrap().best_credit, total as f64 - 0.25);
+
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 50)).unwrap();
+        terminal.draw(|f| view.draw(f, f.area(), &course, &store)).unwrap();
+        let text: String = terminal.backend().buffer().content().iter().map(|c| c.symbol()).collect();
+        assert!(text.contains(&format!("Score: {} / {total}", fmt_num(total as f64 - 0.25))), "{text}");
+        assert!(text.contains("1 hint used") && text.contains("(1 hint)"), "{text}");
+        assert!(text.contains("Try again without hints"), "{text}");
         let _ = std::fs::remove_dir_all(store.path.parent().unwrap());
     }
 
