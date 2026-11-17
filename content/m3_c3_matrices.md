@@ -190,9 +190,9 @@ Q: A layer has weight matrix W and bias b:
 ```
 For the input x = (3, 1), calculate z = Wx + b. Give the two entries.
 P: First compute Wx.
-A: list 2, 6
+A: vec 2, 6
 P: Now add the bias vector.
-A: list 2.5, 5
+A: vec 2.5, 5
 H: Wx: top is 1x3 + (-1)x1; bottom is 2x3 + 0x1.
 S: Wx = (3 - 1, 6 + 0) = (2, 6).
 S: z = (2 + 0.5, 6 - 1) = **(2.5, 5)**.

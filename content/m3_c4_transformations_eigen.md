@@ -102,12 +102,12 @@ Q: Apply the matrix to the vector and give the resulting point:
   [ 2 0 ] [ 3 ]
   [ 0 2 ] [ 4 ]
 ```
-A: list 6, 8
+A: vec 6, 8
 H: Dot each row with the vector — or notice that this matrix doubles everything.
 S: (2x3 + 0x4, 0x3 + 2x4) = **(6, 8)**. The matrix scales every vector by 2.
 
 Q: Where does the matrix [ 3 1 ; 2 5 ] send the unit vector i = (1, 0)?
-A: list 3, 2
+A: vec 3, 2
 H: i lands on the first column of the matrix.
 S: Multiplying by (1, 0) picks out the first column: **(3, 2)**.
 
@@ -118,7 +118,7 @@ S: First column (0, 1), second column (1, 0):
 S: Matrix = **[ 0 1 ; 1 0 ]**. This is reflection in the line y = x.
 
 Q: Apply the 90° anticlockwise rotation matrix [ 0 -1 ; 1 0 ] to the point (3, 2).
-A: list -2, 3
+A: vec -2, 3
 H: Top: 0x3 + (-1)x2. Bottom: 1x3 + 0x2.
 S: (0x3 - 1x2, 1x3 + 0x2) = **(-2, 3)**.
 
