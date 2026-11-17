@@ -40,6 +40,7 @@ impl LessonView {
             KeyCode::Home | KeyCode::Char('g') => self.scroll = 0,
             KeyCode::End | KeyCode::Char('G') => self.scroll = usize::MAX,
             KeyCode::Char('p') | KeyCode::Enter => return Action::OpenPractice(self.id.clone()),
+            KeyCode::Char('y') => return Action::Copy(course.lesson(&self.id).map(|l| code_blocks(&l.body)).unwrap_or_default()),
             KeyCode::Char('n') => {
                 if let Some(next) = course.neighbour(&self.id, 1) {
                     return Action::OpenLesson(next.id.clone());
@@ -119,6 +120,24 @@ impl LessonView {
     }
 }
 
+/// The contents of every ``` block in a lesson (its code and diagrams),
+/// separated by blank lines.
+fn code_blocks(body: &str) -> String {
+    let mut blocks: Vec<Vec<&str>> = Vec::new();
+    let mut current: Option<Vec<&str>> = None;
+    for line in body.lines() {
+        if line.trim_start().starts_with("```") {
+            match current.take() {
+                Some(block) => blocks.push(block),
+                None => current = Some(Vec::new()),
+            }
+        } else if let Some(block) = current.as_mut() {
+            block.push(line);
+        }
+    }
+    blocks.iter().map(|b| b.join("\n")).collect::<Vec<_>>().join("\n\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::testkit::*;
@@ -160,6 +179,28 @@ mod tests {
         assert!(app.store.lesson(&first).unwrap().read);
         app.on_key(key(KeyCode::Char('g')));
         assert_eq!(screen(&mut app, 100, 30).lines().nth(1), top.lines().nth(1));
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn code_blocks_are_copied() {
+        let body = "Intro\n```\nfn main() {}\n```\ntext\n```\n  a diagram\n```\n";
+        assert_eq!(code_blocks(body), "fn main() {}\n\n  a diagram");
+        assert_eq!(code_blocks("no code"), "");
+
+        let mut app = app("lesson-copy");
+        let copied = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+        let sink = copied.clone();
+        crate::ui::clipboard::set_backend(move |t| {
+            *sink.borrow_mut() = t.to_string();
+            Ok(())
+        });
+        app.on_key(key(KeyCode::Enter));
+        app.on_key(key(KeyCode::Enter));
+        app.on_key(key(KeyCode::Char('y')));
+        let first = app.course.lessons().next().unwrap();
+        assert_eq!(*copied.borrow(), code_blocks(&first.body));
+        assert!(screen(&mut app, 100, 30).contains("to the clipboard"));
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
     }
 }

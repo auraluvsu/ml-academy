@@ -24,6 +24,8 @@ use std::time::{Duration, Instant};
 pub enum Action {
     None,
     Back,
+    /// Put this text on the clipboard.
+    Copy(String),
     Quit,
     OpenLesson(String),
     OpenPractice(String),
@@ -77,6 +79,14 @@ impl App {
         self.toast = Some((text.into(), Instant::now()));
     }
 
+    /// Text pasted into the app (from the terminal or the window's
+    /// clipboard) goes to whatever is being typed into on the current screen.
+    pub fn paste(&mut self, text: &str) {
+        if let Some(Screen::Practice(view)) = self.stack.last_mut() {
+            view.paste(text);
+        }
+    }
+
     pub fn on_key(&mut self, key: KeyEvent) {
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
             self.quit = true;
@@ -124,6 +134,14 @@ impl App {
             }
             Action::Back => {
                 self.stack.pop();
+            }
+            Action::Copy(text) => {
+                let lines = text.lines().count();
+                match clipboard::copy(&text) {
+                    _ if text.trim().is_empty() => self.toast("Nothing to copy here"),
+                    Ok(()) => self.toast(format!("Copied {lines} line{} to the clipboard", if lines == 1 { "" } else { "s" })),
+                    Err(e) => self.toast(format!("Couldn't copy: {e}")),
+                }
             }
             Action::OpenLesson(id) => {
                 if self.course.lesson(&id).is_some() {
@@ -291,6 +309,8 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 ## Keys — lessons
 - ↑/↓ or j/k scroll, Space/PgDn page down, PgUp page up, g/G top/bottom
 - `p` practise, `n`/`b` next/previous lesson, 1–9 open a linked lab, Esc back
+- `y` copies the lesson's code and diagrams; after a problem, `y` copies its worked solution
+- Paste into an answer with your terminal's paste (Ctrl+Shift+V or Cmd+V), or Ctrl+V in the window app
 
 ## Keys — practice
 - Type your answer and press Enter. Fractions (`3/4`), decimals and sums (`2*3+1`) all work.
@@ -314,6 +334,10 @@ pub fn run(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<()>
             match event::read()? {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
                     app.on_key(key);
+                    dirty = true;
+                }
+                Event::Paste(text) => {
+                    app.paste(&text);
                     dirty = true;
                 }
                 Event::Resize(_, _) => dirty = true,
