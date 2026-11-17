@@ -13,12 +13,17 @@ pub struct LessonProgress {
     pub read: bool,
     /// Completed practice sessions.
     pub attempts: u32,
-    /// Best score in a single session.
+    /// Most problems solved in a single session.
     pub best_score: u32,
+    /// Best session score with hint use counted (see `credit`): each
+    /// problem is worth up to 1.
+    pub best_credit: f64,
     pub total: u32,
     /// Ids of the problems solved at least once (see `Problem::id`).
     #[serde(deserialize_with = "problem_keys")]
     pub solved: BTreeSet<String>,
+    /// The fewest hints used when solving each problem, by id.
+    pub fewest_hints: BTreeMap<String, u32>,
     pub last_attempt_at: u64,
 }
 
@@ -66,10 +71,22 @@ fn problem_keys<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeSet<String>, D::
 }
 
 impl LessonProgress {
+    /// The best session score with hints counted. Progress saved before
+    /// hints were counted has no credit yet, so it falls back to the number
+    /// of problems solved (any solve is worth more than 0).
+    pub fn best_session(&self) -> f64 {
+        if self.best_credit == 0.0 { self.best_score as f64 } else { self.best_credit }
+    }
+
     fn merge(&mut self, other: &LessonProgress) {
         self.read |= other.read;
         self.attempts = self.attempts.max(other.attempts);
         self.best_score = self.best_score.max(other.best_score);
+        self.best_credit = self.best_credit.max(other.best_credit);
+        for (id, &hints) in &other.fewest_hints {
+            let mine = self.fewest_hints.entry(id.clone()).or_insert(hints);
+            *mine = (*mine).min(hints);
+        }
         if self.total == 0 {
             self.total = other.total;
         }
@@ -105,6 +122,12 @@ impl Progress {
         }
         self.updated_at = self.updated_at.max(other.updated_at);
     }
+}
+
+/// What solving a problem is worth after `hints` hints: each hint costs a
+/// quarter, down to a quarter, so a solve always counts for something.
+pub fn credit(hints: usize) -> f64 {
+    (1.0 - 0.25 * hints as f64).max(0.25)
 }
 
 pub fn now() -> u64 {
@@ -299,11 +322,34 @@ impl Store {
     }
 
     pub fn mark_solved(&mut self, id: &str, problem: &str, total: usize) {
+        self.record_solve(id, problem, None, total);
+    }
+
+    /// Record a solve that needed `hints` hints (keeping the fewest).
+    pub fn mark_solved_with_hints(&mut self, id: &str, problem: &str, hints: usize, total: usize) {
+        self.record_solve(id, problem, Some(hints as u32), total);
+    }
+
+    fn record_solve(&mut self, id: &str, problem: &str, hints: Option<u32>, total: usize) {
         let entry = self.data.lessons.entry(id.to_string()).or_default();
         entry.total = total as u32;
-        if entry.solved.insert(problem.to_string()) {
+        let fresh = entry.solved.insert(problem.to_string());
+        let fewer = match (hints, entry.fewest_hints.get(problem)) {
+            (None, _) => false,
+            (Some(h), Some(&before)) if before <= h => false,
+            (Some(h), _) => {
+                entry.fewest_hints.insert(problem.to_string(), h);
+                true
+            }
+        };
+        if fresh || fewer {
             self.save();
         }
+    }
+
+    /// The fewest hints ever used to solve a problem, if it has been solved.
+    pub fn fewest_hints(&self, lesson: &str, problem: &str) -> Option<u32> {
+        self.lesson(lesson).and_then(|p| p.fewest_hints.get(problem).copied())
     }
 
     pub fn is_solved(&self, lesson: &str, problem: &str) -> bool {
@@ -316,11 +362,13 @@ impl Store {
         self.lesson(&lesson.id).map_or(0, |p| lesson.problems.iter().filter(|q| p.solved.contains(&q.id)).count())
     }
 
-    pub fn record_attempt(&mut self, id: &str, score: usize, total: usize) {
+    /// Record a finished session: `score` problems solved, worth `credit`.
+    pub fn record_attempt(&mut self, id: &str, score: usize, credit: f64, total: usize) {
         let entry = self.data.lessons.entry(id.to_string()).or_default();
         entry.attempts += 1;
         entry.total = total as u32;
         entry.best_score = entry.best_score.max(score as u32);
+        entry.best_credit = entry.best_credit.max(credit);
         entry.last_attempt_at = now();
         self.save();
     }
@@ -377,8 +425,8 @@ mod tests {
         s.mark_read("m1.c1.l1");
         s.mark_solved("m1.c1.l1", "a", 5);
         s.mark_solved("m1.c1.l1", "d", 5);
-        s.record_attempt("m1.c1.l1", 4, 5);
-        s.record_attempt("m1.c1.l1", 2, 5);
+        s.record_attempt("m1.c1.l1", 4, 4.0, 5);
+        s.record_attempt("m1.c1.l1", 2, 2.0, 5);
         s.visit_lab("linreg");
         assert!(s.complete_mission("linreg", "converge"));
         assert!(!s.complete_mission("linreg", "converge"));
@@ -399,6 +447,41 @@ mod tests {
 
         assert!(Store::reset(&path).unwrap());
         assert!(!Store::reset(&path).unwrap());
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn hints_reduce_credit_and_the_fewest_are_kept() {
+        assert_eq!([0, 1, 2, 3, 4, 9].map(credit), [1.0, 0.75, 0.5, 0.25, 0.25, 0.25]);
+        let path = temp_path("hints");
+        let mut s = Store::load(path.clone());
+        s.mark_solved_with_hints("a", "q1", 2, 5);
+        assert_eq!(s.fewest_hints("a", "q1"), Some(2));
+        s.mark_solved_with_hints("a", "q1", 3, 5);
+        assert_eq!(s.fewest_hints("a", "q1"), Some(2), "a worse solve doesn't replace a better one");
+        s.mark_solved_with_hints("a", "q1", 0, 5);
+        assert_eq!(s.fewest_hints("a", "q1"), Some(0));
+        assert_eq!(s.fewest_hints("a", "q2"), None);
+        s.record_attempt("a", 3, 2.25, 5);
+        s.record_attempt("a", 2, 2.0, 5);
+        let reloaded = Store::load(path.clone());
+        let a = reloaded.lesson("a").unwrap();
+        assert_eq!((a.best_score, a.best_credit, a.best_session()), (3, 2.25, 2.25));
+        let older = LessonProgress { best_score: 4, ..Default::default() };
+        assert_eq!(older.best_session(), 4.0, "files from before hints counted");
+        assert_eq!(reloaded.fewest_hints("a", "q1"), Some(0));
+
+        // merging keeps the fewest hints and the best credit
+        let mut other = Progress::default();
+        other.lessons.insert(
+            "a".into(),
+            LessonProgress { best_credit: 4.5, fewest_hints: [("q2".to_string(), 1)].into(), ..Default::default() },
+        );
+        let mut merged = reloaded.data.clone();
+        merged.merge(&other);
+        assert_eq!(merged.lessons["a"].best_credit, 4.5);
+        assert_eq!(merged.lessons["a"].fewest_hints.get("q2"), Some(&1));
+        assert_eq!(merged.lessons["a"].fewest_hints.get("q1"), Some(&0));
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
@@ -544,13 +627,13 @@ mod tests {
 
         terminal.mark_read("a");
         terminal.mark_solved("a", "q1", 5);
-        terminal.record_attempt("a", 3, 5);
+        terminal.record_attempt("a", 3, 3.0, 5);
         assert!(terminal.complete_mission("linreg", "converge"));
 
         // the window app started before any of that was saved
         window.mark_solved("a", "q2", 5);
         window.mark_solved("b", "q9", 5);
-        window.record_attempt("a", 1, 5);
+        window.record_attempt("a", 1, 1.0, 5);
         assert!(window.complete_mission("linreg", "overfit"));
         window.visit_lab("mlp");
 
