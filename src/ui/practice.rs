@@ -83,7 +83,7 @@ impl PracticeView {
         self.phase = Phase::Review;
         self.scroll = 0;
         if solved {
-            store.mark_solved(&lesson.id, self.index, lesson.problems.len());
+            store.mark_solved(&lesson.id, &lesson.problems[self.index].id, lesson.problems.len());
         }
     }
 
@@ -336,7 +336,7 @@ impl PracticeView {
                 .block(Block::bordered().title(title).border_style(Style::new().fg(border))),
             input_area,
         );
-        let solved_before = store.lesson(&lesson.id).is_some_and(|p| p.solved.contains(&self.index));
+        let solved_before = store.is_solved(&lesson.id, &problem.id);
         f.render_widget(
             Paragraph::new(Span::styled(
                 format!(
@@ -388,7 +388,7 @@ impl PracticeView {
             lines.push(Line::from(Span::styled(
                 format!(
                     "All-time: {} of {} problems solved at least once · best session {}/{} · {} session(s)",
-                    p.solved.len(),
+                    store.solved_in(lesson),
                     total,
                     p.best_score,
                     total,
@@ -396,7 +396,7 @@ impl PracticeView {
                 ),
                 theme::dim(),
             )));
-            if store.lesson_complete(&lesson.id, total) {
+            if store.lesson_complete(lesson) {
                 lines.push(Line::from(Span::styled("Lesson complete ✔", Style::new().fg(theme::GOOD).add_modifier(Modifier::BOLD))));
             } else if !p.read {
                 lines.push(Line::from(Span::styled("Tip: read the lesson to the end to complete it.", theme::dim())));
@@ -494,7 +494,7 @@ mod tests {
         }
         assert_eq!(view.phase, Phase::Review);
         assert_eq!(view.results[idx], Some(true));
-        assert!(store.lesson(&lesson.id).unwrap().solved.contains(&idx));
+        assert!(store.is_solved(&lesson.id, &problem.id));
         let _ = std::fs::remove_dir_all(store.path.parent().unwrap());
     }
 

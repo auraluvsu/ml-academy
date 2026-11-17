@@ -152,7 +152,7 @@ impl Home {
             .iter()
             .map(|m| {
                 let lessons: Vec<_> = m.chapters.iter().flat_map(|c| &c.lessons).collect();
-                let complete = lessons.iter().filter(|l| store.lesson_complete(&l.id, l.problems.len())).count();
+                let complete = lessons.iter().filter(|l| store.lesson_complete(l)).count();
                 let pct = if lessons.is_empty() { 0 } else { complete * 100 / lessons.len() };
                 let title: String = m.title.chars().take(30).collect();
                 ListItem::new(Line::from(vec![
@@ -196,8 +196,8 @@ impl Home {
                 Entry::Lesson(id) => {
                     let l = course.lesson(id).expect("entry refers to a real lesson");
                     let p = store.lesson(id);
-                    let solved = p.map(|p| p.solved.len()).unwrap_or(0);
-                    let (icon, style) = if store.lesson_complete(id, l.problems.len()) {
+                    let solved = store.solved_in(l);
+                    let (icon, style) = if store.lesson_complete(l) {
                         ("✔", Style::new().fg(theme::GOOD))
                     } else if p.is_some_and(|p| p.read || !p.solved.is_empty()) {
                         ("◐", Style::new().fg(theme::HEADING))
@@ -252,7 +252,7 @@ impl Home {
                         p.best_score,
                         l.problems.len(),
                         p.attempts,
-                        p.solved.len()
+                        store.solved_in(l)
                     ),
                     None => format!("Not started · {} practice problems with hints and worked solutions", l.problems.len()),
                 }
@@ -267,8 +267,8 @@ impl Home {
 
         // ---- overall progress
         let total_lessons = course.total_lessons();
-        let complete = course.lessons().filter(|l| store.lesson_complete(&l.id, l.problems.len())).count();
-        let (solved, problems) = (store.problems_solved(), course.total_problems());
+        let complete = course.lessons().filter(|l| store.lesson_complete(l)).count();
+        let (solved, problems) = (store.problems_solved(course), course.total_problems());
         let missions = store.missions_done();
         let ratio = (complete + solved + missions) as f64 / (total_lessons + problems + total_missions).max(1) as f64;
         f.render_widget(

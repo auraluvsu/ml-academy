@@ -429,7 +429,8 @@ mod tests {
         let p = app.store.lesson(&first.id).unwrap();
         assert_eq!(p.best_score as usize, first.problems.len());
         assert_eq!(p.solved.len(), first.problems.len());
-        assert!(app.store.lesson_complete(&first.id, first.problems.len()));
+        assert_eq!(app.store.solved_in(&first), first.problems.len());
+        assert!(app.store.lesson_complete(&first));
 
         // back to the lesson, then home, and the tick is shown
         app.on_key(key(KeyCode::Enter));
