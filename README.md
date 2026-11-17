@@ -119,6 +119,8 @@ src/gui/            the window front-end: colour scheme, pixel renderer, key map
 assets/fonts/       Adwaita Mono (SIL Open Font License), embedded in the window front-end
 assets/windows/     icon and version resources for the .exe
 scripts/            build-windows.sh, release-notes.sh
+tests/              robustness.rs: random and mutated input for every answer checker
+fuzz/               cargo-fuzz targets for the same (nightly only; see fuzz/README.md)
 .github/workflows/  build.yml: test, then build both binaries on every push to master
                     release.yml: publish a GitHub Release for every v* tag
 ```
@@ -161,6 +163,13 @@ cargo test --features gui     # ...plus the window renderer, colour scheme and k
 cargo build --release
 ./target/release/ml-academy --selftest
 ```
+
+Everything a learner types goes through the expression parser and the answer
+checkers, which must never panic or hang. `tests/robustness.rs` throws a few
+thousand random and mutated inputs at them on every `cargo test`
+(`ML_ACADEMY_ROBUSTNESS_CASES=1000000` for a longer run), and `fuzz/` has
+coverage-guided [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) targets:
+`cargo +nightly fuzz run answer_check`.
 
 The tests check every hand-derived gradient (linear regression, logistic
 regression, the MLP, the backprop stepper and the lab landscapes) against
