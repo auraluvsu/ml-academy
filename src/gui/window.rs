@@ -363,7 +363,8 @@ pub fn run(options: Options) -> Result<String, String> {
     let settings_path = WindowSettings::path_beside(&path);
     let store = Store::load(path);
     let (cols, rows) = DEFAULT_GRID;
-    let terminal = Terminal::new(TestBackend::new(cols, rows)).map_err(|e| e.to_string())?;
+    // the in-memory backend can't fail
+    let Ok(terminal) = Terminal::new(TestBackend::new(cols, rows));
 
     let mut gui = Gui {
         app: App::new(course, store),
