@@ -65,6 +65,48 @@ fn problem_keys<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeSet<String>, D::
         .collect())
 }
 
+impl LessonProgress {
+    fn merge(&mut self, other: &LessonProgress) {
+        self.read |= other.read;
+        self.attempts = self.attempts.max(other.attempts);
+        self.best_score = self.best_score.max(other.best_score);
+        if self.total == 0 {
+            self.total = other.total;
+        }
+        self.solved.extend(other.solved.iter().cloned());
+        self.last_attempt_at = self.last_attempt_at.max(other.last_attempt_at);
+    }
+}
+
+impl LabProgress {
+    fn merge(&mut self, other: &LabProgress) {
+        self.visits = self.visits.max(other.visits);
+        self.missions.extend(other.missions.iter().cloned());
+    }
+}
+
+impl Progress {
+    /// Fold in progress saved by another copy of the app. Everything a
+    /// learner earns only grows, so the merge keeps the union of solved
+    /// problems and missions, the larger of each count and score, the
+    /// earlier start, and our own `last_lesson`.
+    pub fn merge(&mut self, other: &Progress) {
+        for (id, theirs) in &other.lessons {
+            self.lessons.entry(id.clone()).or_default().merge(theirs);
+        }
+        for (id, theirs) in &other.labs {
+            self.labs.entry(id.clone()).or_default().merge(theirs);
+        }
+        if self.last_lesson.is_none() {
+            self.last_lesson = other.last_lesson.clone();
+        }
+        if other.started_at != 0 && (self.started_at == 0 || other.started_at < self.started_at) {
+            self.started_at = other.started_at;
+        }
+        self.updated_at = self.updated_at.max(other.updated_at);
+    }
+}
+
 pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
@@ -426,6 +468,22 @@ mod tests {
         let path = temp_path("fresh");
         let s = Store::load(path.clone());
         assert_eq!(s.data.version, FORMAT_VERSION);
+    }
+
+    #[test]
+    fn merge_keeps_the_larger_values_and_our_place() {
+        let mut ours = Progress { started_at: 200, last_lesson: Some("ours".into()), ..Default::default() };
+        ours.lessons.insert("a".into(), LessonProgress { attempts: 2, best_score: 4, total: 5, ..Default::default() });
+        let mut theirs = Progress { started_at: 100, last_lesson: Some("theirs".into()), ..Default::default() };
+        theirs.lessons.insert(
+            "a".into(),
+            LessonProgress { read: true, attempts: 3, best_score: 2, total: 5, last_attempt_at: 9, ..Default::default() },
+        );
+        ours.merge(&theirs);
+        let a = &ours.lessons["a"];
+        assert_eq!((a.read, a.attempts, a.best_score, a.last_attempt_at), (true, 3, 4, 9));
+        assert_eq!(ours.started_at, 100);
+        assert_eq!(ours.last_lesson.as_deref(), Some("ours"));
     }
 
     #[test]
