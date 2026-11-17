@@ -77,6 +77,14 @@ impl PracticeView {
         self.results.iter().zip(&self.hints_used).filter(|(r, _)| **r == Some(true)).map(|(_, &h)| progress::credit(h)).sum()
     }
 
+    /// Add pasted text to the answer, as one line and within the length limit.
+    pub fn paste(&mut self, text: &str) {
+        if self.phase == Phase::Answering {
+            let room = 80usize.saturating_sub(self.input.chars().count());
+            self.input.extend(super::clipboard::single_line(text).chars().take(room));
+        }
+    }
+
     fn start_problem(&mut self, index: usize) {
         self.index = index;
         self.part = 0;
@@ -114,7 +122,11 @@ impl PracticeView {
     fn submit(&mut self, lesson: &Lesson, store: &mut Store) {
         let problem = &lesson.problems[self.index];
         let part = &problem.parts[self.part];
-        match part.answer.check(&self.input) {
+        let verdict = part.answer.check(&self.input);
+        if !matches!(verdict, Verdict::Invalid(_)) {
+            store.record_answer(&lesson.id, verdict.is_correct());
+        }
+        match verdict {
             Verdict::Correct => {
                 self.accepted.push(self.input.trim().to_string());
                 self.input.clear();
@@ -191,11 +203,14 @@ impl PracticeView {
                 }
                 _ => {}
             },
-            Phase::Review => {
-                if matches!(key.code, KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Right) {
-                    self.next(lesson, store);
+            Phase::Review => match key.code {
+                KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Right => self.next(lesson, store),
+                // copy the worked solution, without the markdown markers
+                KeyCode::Char('y') => {
+                    return Action::Copy(lesson.problems[self.index].solution.replace("**", "").replace('`', ""));
                 }
-            }
+                _ => {}
+            },
             Phase::Summary => match key.code {
                 KeyCode::Enter | KeyCode::Char('q') => return Action::Back,
                 KeyCode::Char('r') => {
@@ -326,7 +341,11 @@ impl PracticeView {
             (
                 " Done ".to_string(),
                 Line::from(Span::styled(
-                    if self.index + 1 < lesson.problems.len() { "Press Enter for the next problem" } else { "Press Enter to see your results" },
+                    if self.index + 1 < lesson.problems.len() {
+                        "Press Enter for the next problem · y copies the solution"
+                    } else {
+                        "Press Enter to see your results · y copies the solution"
+                    },
                     Style::new().fg(if solved { theme::GOOD } else { theme::HEADING }).add_modifier(Modifier::BOLD),
                 )),
                 if solved { theme::GOOD } else { theme::HEADING },
@@ -537,6 +556,37 @@ mod tests {
         assert!(text.contains(&format!("Score: {} / {total}", fmt_num(total as f64 - 0.25))), "{text}");
         assert!(text.contains("1 hint used") && text.contains("(1 hint)"), "{text}");
         assert!(text.contains("Try again without hints"), "{text}");
+        let _ = std::fs::remove_dir_all(store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn pasting_answers_and_copying_solutions() {
+        let course = Course::load().unwrap();
+        let mut store = temp_store("practice-paste");
+        let lesson = course.lessons().next().unwrap();
+        let mut view = PracticeView::new(lesson);
+        let answer = correct(&lesson.problems[0].parts[0]);
+        view.paste(&format!("  {answer}\r\n"));
+        assert_eq!(view.input, answer, "pasted as one trimmed line");
+        view.paste(&"9".repeat(500));
+        assert_eq!(view.input.chars().count(), 80, "within the length limit");
+        view.on_key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL), &course, &mut store);
+        view.paste(&answer);
+        for _ in 1..lesson.problems[0].parts.len() {
+            view.on_key(key(KeyCode::Enter), &course, &mut store);
+            view.paste(&correct(&lesson.problems[0].parts[view.part]));
+        }
+        view.on_key(key(KeyCode::Enter), &course, &mut store);
+        assert_eq!(view.phase, Phase::Review);
+        view.paste("ignored while reviewing");
+        assert!(view.input.is_empty());
+        match view.on_key(key(KeyCode::Char('y')), &course, &mut store) {
+            Action::Copy(text) => {
+                assert!(!text.is_empty() && !text.contains("**"));
+                assert_eq!(text, lesson.problems[0].solution.replace("**", "").replace('`', ""));
+            }
+            other => panic!("expected a copy, got {other:?}"),
+        }
         let _ = std::fs::remove_dir_all(store.path.parent().unwrap());
     }
 

@@ -5,8 +5,10 @@ pub mod home;
 pub mod lesson;
 pub mod markdown;
 pub mod practice;
+pub mod stats;
 pub mod theme;
 pub mod widgets;
+pub mod clipboard;
 
 use crate::curriculum::Course;
 use crate::labs::{self, Lab};
@@ -24,10 +26,14 @@ use std::time::{Duration, Instant};
 pub enum Action {
     None,
     Back,
+    /// Put this text on the clipboard.
+    Copy(String),
     Quit,
     OpenLesson(String),
     OpenSearch,
     OpenGlossary,
+    OpenBookmarks,
+    OpenStats,
     OpenPractice(String),
     OpenLab(String),
     Help,
@@ -40,6 +46,7 @@ enum Screen {
     Practice(practice::PracticeView),
     Lab { id: &'static str, lab: Box<dyn Lab> },
     Finder(finder::FinderView),
+    Stats(stats::StatsView),
 }
 
 pub struct App {
@@ -53,9 +60,20 @@ pub struct App {
     total_missions: usize,
     /// The file the course map's export and import keys use.
     pub transfer_path: std::path::PathBuf,
+    activity: Activity,
+}
+
+/// Active time not yet written to the store.
+struct Activity {
+    last_key: Instant,
+    unsaved: f64,
 }
 
 const TICK: Duration = Duration::from_millis(50);
+/// A pause between key presses longer than this counts as being away.
+const IDLE: Duration = Duration::from_secs(120);
+/// Active time is written to the progress file in chunks of this many seconds.
+const TIME_CHUNK: u32 = 30;
 const TOAST_TIME: Duration = Duration::from_secs(4);
 
 impl App {
@@ -73,6 +91,7 @@ impl App {
             quit: false,
             total_missions: labs::total_missions(),
             transfer_path: crate::progress::transfer_path(),
+            activity: Activity { last_key: Instant::now(), unsaved: 0.0 },
         }
     }
 
@@ -80,7 +99,47 @@ impl App {
         self.toast = Some((text.into(), Instant::now()));
     }
 
+    /// Text pasted into the app (from the terminal or the window's
+    /// clipboard) goes to whatever is being typed into on the current screen.
+    pub fn paste(&mut self, text: &str) {
+        self.note_activity();
+        match self.stack.last_mut() {
+            Some(Screen::Practice(view)) => view.paste(text),
+            Some(Screen::Lesson(view)) => view.paste(text),
+            Some(Screen::Finder(view)) => view.paste(text),
+            _ => {}
+        }
+    }
+
+    /// Count the time since the previous key press as active use, unless it
+    /// was a long pause, and save it every half minute.
+    fn note_activity(&mut self) {
+        let now = Instant::now();
+        let gap = now.duration_since(self.activity.last_key);
+        self.activity.last_key = now;
+        if gap <= IDLE {
+            self.activity.unsaved += gap.as_secs_f64();
+        }
+        if self.activity.unsaved >= TIME_CHUNK as f64 {
+            self.flush_time();
+        }
+    }
+
+    /// Write any unsaved active time to the store.
+    pub fn flush_time(&mut self) {
+        let whole = self.activity.unsaved.floor();
+        self.store.add_time(whole as u32);
+        self.activity.unsaved -= whole;
+    }
+
+    /// Save everything before the program exits.
+    pub fn finish(&mut self) {
+        self.flush_time();
+        self.store.save();
+    }
+
     pub fn on_key(&mut self, key: KeyEvent) {
+        self.note_activity();
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
             self.quit = true;
             return;
@@ -91,9 +150,10 @@ impl App {
         }
         let action = match self.stack.last_mut() {
             None => self.home.on_key(key, &self.course),
-            Some(Screen::Lesson(view)) => view.on_key(key, &self.course),
+            Some(Screen::Lesson(view)) => view.on_key(key, &self.course, &mut self.store),
             Some(Screen::Practice(view)) => view.on_key(key, &self.course, &mut self.store),
             Some(Screen::Finder(view)) => view.on_key(key, &self.course),
+            Some(Screen::Stats(view)) => view.on_key(key, &self.course, &self.store),
             Some(Screen::Lab { lab, .. }) => match key.code {
                 KeyCode::Esc | KeyCode::Char('q') => Action::Back,
                 KeyCode::Char('?') => Action::Help,
@@ -112,6 +172,11 @@ impl App {
             Action::OpenSearch => self.stack.push(Screen::Finder(finder::FinderView::new(finder::Kind::Search, &self.course))),
             Action::OpenGlossary => {
                 self.stack.push(Screen::Finder(finder::FinderView::new(finder::Kind::Glossary, &self.course)))
+            }
+            Action::OpenBookmarks => self.stack.push(Screen::Finder(finder::FinderView::bookmarks(&self.course, &self.store))),
+            Action::OpenStats => {
+                self.flush_time();
+                self.stack.push(Screen::Stats(stats::StatsView::new()));
             }
             Action::None => {}
             Action::Quit => self.quit = true,
@@ -132,6 +197,14 @@ impl App {
             }
             Action::Back => {
                 self.stack.pop();
+            }
+            Action::Copy(text) => {
+                let lines = text.lines().count();
+                match clipboard::copy(&text) {
+                    _ if text.trim().is_empty() => self.toast("Nothing to copy here"),
+                    Ok(()) => self.toast(format!("Copied {lines} line{} to the clipboard", if lines == 1 { "" } else { "s" })),
+                    Err(e) => self.toast(format!("Couldn't copy: {e}")),
+                }
             }
             Action::OpenLesson(id) => {
                 if self.course.lesson(&id).is_some() {
@@ -210,6 +283,7 @@ impl App {
             Some(Screen::Lesson(view)) => view.draw(f, area, &self.course, &mut self.store),
             Some(Screen::Practice(view)) => view.draw(f, area, &self.course, &self.store),
             Some(Screen::Finder(view)) => view.draw(f, area, &self.course),
+            Some(Screen::Stats(view)) => view.draw(f, area, &self.course, &self.store),
             Some(Screen::Lab { id, lab }) => {
                 let info = labs::info(id).expect("lab is registered");
                 let [head, body, foot] =
@@ -293,7 +367,7 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 - Progress is saved automatically to `~/.local/share/ml-academy/progress.json`.
 
 ## Keys — course map
-- `/` search every lesson and practice question, `g` the glossary of key terms (both open the lesson you pick)
+- `/` search every lesson and practice question, `g` the glossary of key terms, `m` your bookmarks (all open the lesson you pick), `s` your statistics
 - ↑/↓ move, →/Enter open, ← back to the module list
 - `c` continue where you left off, `?` this help, `q` quit
 - `x` export your progress to `ml-academy-progress.json` in your home folder (Documents on Windows); `i` merges that file back in — copy it between computers, or between the terminal and window apps
@@ -301,6 +375,8 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 ## Keys — lessons
 - ↑/↓ or j/k scroll, Space/PgDn page down, PgUp page up, g/G top/bottom
 - `p` practise, `n`/`b` next/previous lesson, 1–9 open a linked lab, Esc back
+- `y` copies the lesson's code and diagrams; after a problem, `y` copies its worked solution
+- Paste into an answer with your terminal's paste (Ctrl+Shift+V or Cmd+V), or Ctrl+V in the window app
 
 ## Keys — practice
 - Type your answer and press Enter. Fractions (`3/4`), decimals and sums (`2*3+1`) all work.
@@ -324,6 +400,10 @@ pub fn run(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<()>
             match event::read()? {
                 Event::Key(key) if key.kind != KeyEventKind::Release => {
                     app.on_key(key);
+                    dirty = true;
+                }
+                Event::Paste(text) => {
+                    app.paste(&text);
                     dirty = true;
                 }
                 Event::Resize(_, _) => dirty = true,
@@ -508,6 +588,43 @@ mod tests {
         for a in [&app, &other] {
             let _ = std::fs::remove_dir_all(a.store.path.parent().unwrap());
         }
+    }
+
+    #[test]
+    fn answers_and_active_time_are_recorded() {
+        let mut app = app("activity");
+        let today = crate::progress::today();
+        // a lesson whose first problem is multiple choice, so a wrong letter counts
+        let lesson = app
+            .course
+            .lessons()
+            .find(|l| matches!(l.problems[0].parts[0].answer, crate::engine::answer::Answer::Choice(_)))
+            .unwrap()
+            .clone();
+        let right = lesson.problems[0].parts[0].answer.canonical_input();
+        app.apply(Action::OpenPractice(lesson.id.clone()));
+        type_text(&mut app, if right == "A" { "B" } else { "A" });
+        app.on_key(key(KeyCode::Enter));
+        type_text(&mut app, &right);
+        app.on_key(key(KeyCode::Enter));
+        let p = app.store.lesson(&lesson.id).unwrap();
+        assert_eq!((p.answers, p.correct), (2, 1));
+        assert_eq!(app.store.data.days[&today].answers, 2);
+
+        // 40 s since the last key counts (and is saved, being over 30 s)...
+        app.activity.last_key = Instant::now() - Duration::from_secs(40);
+        app.on_key(key(KeyCode::Down));
+        let seconds = |app: &App| app.store.data.days.get(&today).map_or(0, |d| d.seconds);
+        assert!((40..45).contains(&seconds(&app)), "{}", seconds(&app));
+        // ...a ten-minute pause doesn't
+        app.activity.last_key = Instant::now() - Duration::from_secs(600);
+        app.on_key(key(KeyCode::Down));
+        assert!(seconds(&app) < 45);
+        // leftover time is saved on the way out
+        app.activity.unsaved = 12.5;
+        app.finish();
+        assert!((52..57).contains(&crate::progress::Store::load(app.store.path.clone()).data.days[&today].seconds));
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
     }
 
     #[test]

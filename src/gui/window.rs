@@ -57,6 +57,23 @@ struct Gui {
     settings_path: std::path::PathBuf,
 }
 
+thread_local! {
+    /// One clipboard for the life of the program: on Linux, text copied
+    /// from a clipboard object disappears when that object is dropped.
+    static CLIPBOARD: std::cell::RefCell<Option<arboard::Clipboard>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Run `f` on the system clipboard, opening it the first time.
+fn with_clipboard<T>(f: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>) -> Result<T, String> {
+    CLIPBOARD.with(|c| {
+        let mut slot = c.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(arboard::Clipboard::new().map_err(|e| format!("no clipboard: {e}"))?);
+        }
+        f(slot.as_mut().expect("just opened")).map_err(|e| e.to_string())
+    })
+}
+
 fn monitor_rect(m: &winit::monitor::MonitorHandle) -> settings::Rect {
     let (pos, size) = (m.position(), m.size());
     settings::Rect { x: pos.x, y: pos.y, width: size.width, height: size.height }
@@ -205,6 +222,14 @@ impl Gui {
 
     fn shortcut(&mut self, shortcut: keys::Shortcut) {
         match shortcut {
+            keys::Shortcut::Paste => {
+                // (an empty clipboard, or one holding an image, pastes nothing)
+                if let Ok(text) = with_clipboard(|c| c.get_text()) {
+                    self.app.paste(&text);
+                }
+                self.dirty = true;
+                return;
+            }
             keys::Shortcut::ZoomIn => self.zoom = (self.zoom * 1.1).min(ZOOM_RANGE.1),
             keys::Shortcut::ZoomOut => self.zoom = (self.zoom / 1.1).max(ZOOM_RANGE.0),
             keys::Shortcut::ZoomReset => self.zoom = 1.0,
@@ -255,7 +280,7 @@ impl Gui {
 
     fn finish(&mut self, event_loop: &ActiveEventLoop) {
         self.save_settings();
-        self.app.store.save();
+        self.app.finish();
         event_loop.exit();
     }
 }
@@ -326,6 +351,7 @@ impl ApplicationHandler for Gui {
 /// one-line report (what was rendered), which the smoke test prints.
 pub fn run(options: Options) -> Result<String, String> {
     theme::set_skin(theme::Skin::Jade);
+    crate::ui::clipboard::set_backend(|text| with_clipboard(|c| c.set_text(text.to_string())));
     let course = Course::load().map_err(|e| format!("the embedded course failed to load: {e}"))?;
     let path = if options.smoke_test {
         // never touch real progress during a self-check

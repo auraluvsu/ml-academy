@@ -17,6 +17,10 @@ executable. There are two front-ends over the same course:
   loss curves and decision boundaries update live
 - **Search and a glossary**: `/` finds any lesson or practice question, `g`
   lists 63 key terms with one-line definitions and links to their lessons
+- **Bookmarks and notes**: in a lesson, `m` bookmarks it and `e` keeps a note
+  on it; `m` on the course map lists your bookmarks
+- **Statistics**: `s` on the course map shows your streak, time spent,
+  problems solved per day, accuracy by module and the lessons to revisit
 - **Three capstone models in pure Rust**: a linear regressor, a logistic
   classifier and a multi-layer perceptron with hand-written backpropagation
 
@@ -66,7 +70,7 @@ terminal version with an embedded font, so the layout and controls are
 identical. Progress is saved to `%APPDATA%\ml-academy\progress.json`.
 
 Extra keys in the window: `Ctrl` `+` / `Ctrl` `-` / `Ctrl` `0` zoom, `F11`
-full screen. The zoom, window size and position, and whether it was maximised or
+full screen, `Ctrl` `V` paste. The zoom, window size and position, and whether it was maximised or
 full screen, are remembered in `window.json` next to `progress.json`.
 
 Download it from the repository's *Releases* page. Between releases, every

@@ -11,6 +11,8 @@ pub enum Shortcut {
     ZoomOut,
     ZoomReset,
     ToggleFullscreen,
+    /// Ctrl+V (or Ctrl+Shift+V): paste from the system clipboard.
+    Paste,
 }
 
 /// Is this key press one of the window's own shortcuts?
@@ -26,6 +28,7 @@ pub fn shortcut(key: &Key, mods: ModifiersState) -> Option<Shortcut> {
             "=" | "+" => Some(Shortcut::ZoomIn),
             "-" | "_" => Some(Shortcut::ZoomOut),
             "0" => Some(Shortcut::ZoomReset),
+            "v" | "V" => Some(Shortcut::Paste),
             _ => None,
         },
         _ => None,
@@ -165,6 +168,9 @@ mod tests {
         assert_eq!(shortcut(&ch("+"), ctrl | ModifiersState::SHIFT), Some(Shortcut::ZoomIn));
         assert_eq!(shortcut(&ch("-"), ctrl), Some(Shortcut::ZoomOut));
         assert_eq!(shortcut(&ch("0"), ctrl), Some(Shortcut::ZoomReset));
+        assert_eq!(shortcut(&ch("v"), ctrl), Some(Shortcut::Paste));
+        assert_eq!(shortcut(&ch("V"), ctrl | ModifiersState::SHIFT), Some(Shortcut::Paste));
+        assert_eq!(shortcut(&ch("v"), NONE), None, "a plain v is typed");
         assert_eq!(shortcut(&Key::Named(NamedKey::F11), NONE), Some(Shortcut::ToggleFullscreen));
         assert_eq!(shortcut(&ch("-"), NONE), None, "a plain minus is just text");
         assert_eq!(shortcut(&ch("c"), ctrl), None);
