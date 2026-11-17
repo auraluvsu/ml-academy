@@ -251,6 +251,10 @@ mod tests {
                             .collect::<Vec<_>>()
                             .join("; "),
                         Answer::Set { values, .. } if values.is_empty() => "{3.21}".to_string(),
+                        Answer::Interval(i) => {
+                            let shift = |v: f64| if v.is_finite() { v + 3.21 } else { v };
+                            crate::engine::answer::Interval { lo: shift(i.lo), hi: shift(i.hi), ..*i }.canonical()
+                        }
                         Answer::Set { values, .. } => {
                             format!("{{{}}}", values.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", "))
                         }
