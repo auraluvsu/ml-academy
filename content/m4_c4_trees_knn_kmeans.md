@@ -485,7 +485,7 @@ S: To A: 3^2 + 3^2 = 18. To B: 1^2 + 2^2 = 5.
 S: B is nearer, so the point joins cluster **B**.
 
 Q: A cluster contains the points (1, 2), (3, 4) and (5, 0). Where does its centroid move to in the update step?
-A: list 3, 2
+A: vec 3, 2
 H: Take the mean of the x-coordinates and the mean of the y-coordinates.
 S: Mean x = (1 + 3 + 5) / 3 = 3. Mean y = (2 + 4 + 0) / 3 = 2.
 S: The centroid moves to **(3, 2)**.

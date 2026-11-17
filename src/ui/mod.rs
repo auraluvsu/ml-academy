@@ -268,7 +268,7 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 - PgUp/PgDn scroll the feedback, Esc leaves practice
 
 ## Typing maths
-Use `^` for powers (`x^2`), `sqrt(2)`, `pi`, `e`, and `*` or nothing for multiplication (`3x`). Vectors and matrices are comma-separated: `3, -1`.";
+Use `^` for powers (`x^2`), `sqrt(2)`, `pi`, `e`, and `*` or nothing for multiplication (`3x`). Vectors are comma-separated, `(3, -1)`; matrices go row by row with `;` between rows, `1, 2; 3, 4`. Sets go in braces, `{2, 3}`, and intervals in brackets, `[0, 1)` (type `inf` for ∞).";
 
 /// Run the event loop until the user quits.
 pub fn run(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<()> {
@@ -414,10 +414,7 @@ mod tests {
         assert!(screen(&mut app, 120, 40).contains("Problem 1 of"));
         for problem in &first.problems {
             for part in &problem.parts {
-                let answer = match &part.answer {
-                    crate::engine::answer::Answer::Num { value, .. } => format!("{value}"),
-                    other => other.display(),
-                };
+                let answer = part.answer.canonical_input();
                 type_text(&mut app, &answer);
                 app.on_key(key(KeyCode::Enter));
             }

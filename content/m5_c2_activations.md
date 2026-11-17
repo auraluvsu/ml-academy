@@ -358,7 +358,7 @@ H: loss = -ln(probability given to the true class).
 S: The true class received probability 0.7, so loss = -ln(0.7) = **0.36**.
 
 Q: For the same output p = (0.1, 0.7, 0.2) with true class 2 (one-hot y = (0, 1, 0)), what is the gradient dL/dz = p - y? Type the three entries.
-A: list 0.1, -0.3, 0.2
+A: vec 0.1, -0.3, 0.2
 H: Subtract the one-hot vector from the probabilities, entry by entry.
 S: (0.1 - 0, 0.7 - 1, 0.2 - 0) = **(0.1, -0.3, 0.2)**.
 S: The negative entry says "raise the score of the true class"; the positive entries say "lower the others".

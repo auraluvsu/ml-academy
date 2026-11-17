@@ -10,7 +10,7 @@ executable. There are two front-ends over the same course:
   and keys, in its own window, in charcoal (`#0d0d0d`) and jade (`#00a86b`)
 
 - **50 lessons** in six modules, each with worked examples and ASCII diagrams
-- **369 practice problems** with instant validation, progressive hints and
+- **371 practice problems** with instant validation, progressive hints and
   worked solutions (many are multi-step)
 - **13 interactive labs** with 36 missions: tweak hyperparameters and watch
   loss curves and decision boundaries update live
@@ -141,11 +141,26 @@ Q: Question text
 I: stable-id                       (optional: progress key; defaults to a hash of the question)
 O: an option                       (multiple choice only)
 P: prompt for one step             (optional; repeat P:/A: for multi-step problems)
-A: num 5/8 ~0.01                   (answer: num | mc | text | alg | ineq | list)
+A: num 5/8 ~0.01                   (answer kind and value: see below)
 V: 3/8 + 1/4                       (independent expression that must equal a num answer)
 H: a hint                          (repeatable)
 S: worked solution                 (repeatable)
 ```
+
+Answer kinds (`~tol` sets the tolerance where numbers are compared):
+
+| Kind | Example | Accepts |
+| --- | --- | --- |
+| `num` | `num 5/8 ~0.01` | any expression with that value: `0.625`, `10/16`, `x = 5/8`… |
+| `mc` | `mc B` | the option letter |
+| `text` | `text overfitting \| over-fitting` | any listed form, ignoring case and spaces |
+| `alg` | `alg 3x + 6` | any equivalent expression (`N:` lists forms that don't count) |
+| `ineq` | `ineq x <= -2` | the inequality either way round |
+| `list` | `list 3, 5` | numbers in order |
+| `vec` | `vec 3, -1, 2` | `(3, -1, 2)`, `[3, -1, 2]` or bare components |
+| `mat` | `mat 1, 2; 3, 4` | rows separated by `;` or nested brackets `[[1, 2], [3, 4]]` |
+| `set` | `set {2, 3}` | the elements in any order; `{}` is the empty set |
+| `interval` | `interval (-inf, 3]` | bracket notation, or the matching inequality (`x <= 3`) |
 
 `cargo test` enforces the content rules: every lesson has a worked example, a
 diagram block and at least five problems with solutions; every stored answer
