@@ -11,7 +11,7 @@ executable. There are two front-ends over the same course:
   app bundle on macOS and `ml-academy-gui` on Linux
 
 - **50 lessons** in six modules, each with worked examples and ASCII diagrams
-- **371 practice problems** with instant validation, progressive hints and
+- **379 practice problems** with instant validation, progressive hints and
   worked solutions (many are multi-step)
 - **13 interactive labs** with 36 missions: tweak hyperparameters and watch
   loss curves and decision boundaries update live
@@ -179,11 +179,28 @@ Q: Question text
 I: stable-id                       (optional: progress key; defaults to a hash of the question)
 O: an option                       (multiple choice only)
 P: prompt for one step             (optional; repeat P:/A: for multi-step problems)
+G: a = int(2, 9); x = nz(-5, 5)    (optional: a generated problem, see below)
 A: num 5/8 ~0.01                   (answer kind and value: see below)
 V: 3/8 + 1/4                       (independent expression that must equal a num answer)
 H: a hint                          (repeatable)
 S: worked solution                 (repeatable)
 ```
+
+A problem with `G:` lines is **generated**: it gets fresh numbers every
+practice session. `G:` defines single-letter variables in order — `int(lo, hi)`,
+`nz(lo, hi)` (never zero), `choice(p, q, …)` or any expression of earlier
+variables — and `{a}` or `{= a*x + b}` anywhere in the problem is replaced
+by the value. Other braces, like the set answer `{2, 3}`, are left alone.
+
+```
+Q: Solve {a}x + {b} = {c}.
+G: a = int(2, 9); x = nz(-6, 9); b = int(1, 20); c = a*x + b
+A: num {x}
+V: ({c} - {b}) / {a}
+S: x = **{x}**
+```
+
+`cargo test` checks 200 variants of every generated problem.
 
 Answer kinds (`~tol` sets the tolerance where numbers are compared):
 
