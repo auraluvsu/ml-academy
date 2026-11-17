@@ -230,7 +230,8 @@ impl Home {
                     let score = format!("{done}/{total} missions");
                     let name = format!("Lab · {title}");
                     let pad = width.saturating_sub(name.chars().count() + score.len() + 7);
-                    let style = if done >= total && total > 0 { Style::new().fg(theme::GOOD) } else { Style::new().fg(theme::LAB) };
+                    let style =
+                        if done >= total && total > 0 { Style::new().fg(theme::GOOD) } else { Style::new().fg(theme::LAB) };
                     ListItem::new(Line::from(vec![
                         Span::styled("  ⚗ ", style),
                         Span::styled(name, style),
@@ -268,7 +269,10 @@ impl Home {
             _ => String::new(),
         };
         f.render_widget(
-            Paragraph::new(detail).wrap(Wrap { trim: true }).style(theme::dim()).block(Block::default().borders(ratatui::widgets::Borders::TOP).border_style(theme::dim())),
+            Paragraph::new(detail)
+                .wrap(Wrap { trim: true })
+                .style(theme::dim())
+                .block(Block::default().borders(ratatui::widgets::Borders::TOP).border_style(theme::dim())),
             detail_area,
         );
 
@@ -330,10 +334,10 @@ mod tests {
         home.on_key(key(KeyCode::Enter), &course);
         let mut opened = Vec::new();
         for _ in 0..40 {
-            if let Action::OpenLab(id) = home.on_key(key(KeyCode::Enter), &course) {
-                if !opened.contains(&id) {
-                    opened.push(id);
-                }
+            if let Action::OpenLab(id) = home.on_key(key(KeyCode::Enter), &course)
+                && !opened.contains(&id)
+            {
+                opened.push(id);
             }
             home.on_key(key(KeyCode::Down), &course);
         }

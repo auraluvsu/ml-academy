@@ -98,6 +98,12 @@ pub struct StatsView {
     selected: usize,
 }
 
+impl Default for StatsView {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl StatsView {
     pub fn new() -> Self {
         StatsView { selected: 0 }
@@ -122,13 +128,9 @@ impl StatsView {
 
     pub fn draw(&mut self, f: &mut Frame, area: Rect, course: &Course, store: &Store) {
         let s = summarize(course, store, progress::now());
-        let [head, chart, bottom, foot] = Layout::vertical([
-            Constraint::Length(4),
-            Constraint::Length(10),
-            Constraint::Min(8),
-            Constraint::Length(1),
-        ])
-        .areas(area);
+        let [head, chart, bottom, foot] =
+            Layout::vertical([Constraint::Length(4), Constraint::Length(10), Constraint::Min(8), Constraint::Length(1)])
+                .areas(area);
 
         let big = Style::new().fg(theme::ACCENT).add_modifier(Modifier::BOLD);
         let streak = match s.streak {
@@ -181,7 +183,10 @@ impl StatsView {
         f.render_widget(
             Paragraph::new(rows).block(
                 Block::bordered()
-                    .title(Span::styled(format!(" Problems solved, last {CHART_DAYS} days (count, or the day of the month) "), theme::dim()))
+                    .title(Span::styled(
+                        format!(" Problems solved, last {CHART_DAYS} days (count, or the day of the month) "),
+                        theme::dim(),
+                    ))
                     .border_style(theme::dim()),
             ),
             chart,
@@ -205,12 +210,18 @@ impl StatsView {
             .collect();
         f.render_widget(
             Paragraph::new(module_lines).block(
-                Block::bordered().title(Span::styled(" Accuracy by module ", theme::dim())).border_style(theme::dim()).padding(Padding::horizontal(1)),
+                Block::bordered()
+                    .title(Span::styled(" Accuracy by module ", theme::dim()))
+                    .border_style(theme::dim())
+                    .padding(Padding::horizontal(1)),
             ),
             modules,
         );
 
-        let block = Block::bordered().title(Span::styled(" Worth another look ", theme::dim())).border_style(theme::dim()).padding(Padding::horizontal(1));
+        let block = Block::bordered()
+            .title(Span::styled(" Worth another look ", theme::dim()))
+            .border_style(theme::dim())
+            .padding(Padding::horizontal(1));
         if s.weakest.is_empty() {
             f.render_widget(
                 Paragraph::new(Span::styled(
@@ -239,10 +250,17 @@ impl StatsView {
                 })
                 .collect();
             let mut state = ListState::default().with_selected(Some(self.selected));
-            f.render_stateful_widget(List::new(items).block(block).highlight_style(Style::new().bg(Color::DarkGray)).highlight_symbol("▸"), weak, &mut state);
+            f.render_stateful_widget(
+                List::new(items).block(block).highlight_style(Style::new().bg(Color::DarkGray)).highlight_symbol("▸"),
+                weak,
+                &mut state,
+            );
         }
         f.render_widget(
-            Paragraph::new(Span::styled(" ↑↓ choose a lesson · Enter open it · Esc back   (days are counted in UTC)", theme::dim())),
+            Paragraph::new(Span::styled(
+                " ↑↓ choose a lesson · Enter open it · Esc back   (days are counted in UTC)",
+                theme::dim(),
+            )),
             foot,
         );
     }

@@ -2,6 +2,8 @@
 name = "ml-academy"
 version = "1.0.0"
 edition = "2024"
+# the oldest Rust that builds it (let chains need 1.88); CI checks this
+rust-version = "1.88"
 description = "A self-paced course: from GCSE maths to neural networks built from scratch"
 license = "MIT"
 default-run = "ml-academy"
@@ -19,6 +21,11 @@ fontdue = { version = "0.9.5", optional = true }
 arboard = { version = "3.7.0", optional = true, default-features = false }
 softbuffer = { version = "0.4.8", optional = true }
 winit = { version = "0.30.13", optional = true }
+
+[lints.clippy]
+# The linear-algebra, gradient and dataset code indexes several arrays with
+# the same i/j at once; plain index loops read more clearly there.
+needless_range_loop = "allow"
 
 [[bin]]
 name = "ml-academy"

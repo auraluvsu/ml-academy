@@ -48,14 +48,12 @@ impl KMeans {
     pub fn update(&mut self, points: &[Vec<f64>]) -> f64 {
         let mut moved: f64 = 0.0;
         for c in 0..self.centroids.len() {
-            let members: Vec<&Vec<f64>> =
-                points.iter().zip(&self.assignment).filter(|(_, a)| **a == c).map(|(p, _)| p).collect();
+            let members: Vec<&Vec<f64>> = points.iter().zip(&self.assignment).filter(|(_, a)| **a == c).map(|(p, _)| p).collect();
             if members.is_empty() {
                 continue; // an empty cluster keeps its centroid
             }
             let dims = self.centroids[c].len();
-            let mean: Vec<f64> =
-                (0..dims).map(|d| members.iter().map(|p| p[d]).sum::<f64>() / members.len() as f64).collect();
+            let mean: Vec<f64> = (0..dims).map(|d| members.iter().map(|p| p[d]).sum::<f64>() / members.len() as f64).collect();
             moved = moved.max(distance(&mean, &self.centroids[c]));
             self.centroids[c] = mean;
         }
@@ -120,8 +118,7 @@ mod tests {
         let km = best.unwrap();
         // every true blob should map onto exactly one cluster
         for class in 0..3 {
-            let ids: Vec<usize> =
-                d.y.iter().zip(&km.assignment).filter(|(y, _)| **y == class).map(|(_, a)| *a).collect();
+            let ids: Vec<usize> = d.y.iter().zip(&km.assignment).filter(|(y, _)| **y == class).map(|(_, a)| *a).collect();
             let first = ids[0];
             let agree = ids.iter().filter(|a| **a == first).count();
             assert!(agree as f64 / ids.len() as f64 > 0.95);

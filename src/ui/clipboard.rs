@@ -52,7 +52,8 @@ pub fn base64(data: &[u8]) -> String {
 /// Turn pasted text into something a one-line input box can take: line
 /// breaks and tabs become spaces and other control characters are dropped.
 pub fn single_line(text: &str) -> String {
-    let joined: String = text.chars().map(|c| if c == '\n' || c == '\r' || c == '\t' { ' ' } else { c }).filter(|c| !c.is_control()).collect();
+    let joined: String =
+        text.chars().map(|c| if c == '\n' || c == '\r' || c == '\t' { ' ' } else { c }).filter(|c| !c.is_control()).collect();
     joined.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
@@ -62,7 +63,14 @@ mod tests {
 
     #[test]
     fn base64_matches_the_standard() {
-        for (raw, encoded) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foobar", "Zm9vYmFy"), ("√2 ≈ 1.414", "4oiaMiDiiYggMS40MTQ=")] {
+        for (raw, encoded) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foobar", "Zm9vYmFy"),
+            ("√2 ≈ 1.414", "4oiaMiDiiYggMS40MTQ="),
+        ] {
             assert_eq!(base64(raw.as_bytes()), encoded, "{raw}");
         }
     }

@@ -208,6 +208,8 @@ compared with the stated answer.
 ## Verification
 
 ```sh
+cargo fmt --check             # formatting (rustfmt.toml)
+cargo clippy --all-targets --features gui -- -D warnings
 cargo check
 cargo test                    # unit tests for the solvers, models, labs, UI and content
 cargo test --features gui     # ...plus the window renderer, colour scheme and key mapping

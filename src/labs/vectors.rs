@@ -30,11 +30,7 @@ impl VectorLab {
     }
 
     fn vectors(&self) -> ([f64; 2], [f64; 2], f64) {
-        (
-            [self.params.get("ax"), self.params.get("ay")],
-            [self.params.get("bx"), self.params.get("by")],
-            self.params.get("k"),
-        )
+        ([self.params.get("ax"), self.params.get("ay")], [self.params.get("bx"), self.params.get("by")], self.params.get("k"))
     }
 }
 

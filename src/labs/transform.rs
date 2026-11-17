@@ -21,12 +21,10 @@ const PRESETS: &[(&str, [f64; 4])] = &[
     ("symmetric stretch", [2.0, 1.0, 1.0, 2.0]),
 ];
 
+type Segment = ((f64, f64), (f64, f64));
+
 /// An "F" shape: asymmetric, so flips and rotations are easy to see.
-const SHAPE: &[((f64, f64), (f64, f64))] = &[
-    ((0.2, 0.1), (0.2, 0.9)),
-    ((0.2, 0.9), (0.75, 0.9)),
-    ((0.2, 0.55), (0.6, 0.55)),
-];
+const SHAPE: &[Segment] = &[((0.2, 0.1), (0.2, 0.9)), ((0.2, 0.9), (0.75, 0.9)), ((0.2, 0.55), (0.6, 0.55))];
 
 const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
 
@@ -51,10 +49,7 @@ impl TransformLab {
     }
 
     fn matrix(&self) -> Matrix {
-        vec![
-            vec![self.params.get("a"), self.params.get("b")],
-            vec![self.params.get("c"), self.params.get("d")],
-        ]
+        vec![vec![self.params.get("a"), self.params.get("b")], vec![self.params.get("c"), self.params.get("d")]]
     }
 
     fn check(&mut self) {

@@ -147,9 +147,7 @@ impl Lab for OptimizerLab {
     fn draw(&mut self, f: &mut Frame, area: Rect) {
         let (main, side) = widgets::lab_split(area);
         let which = self.which();
-        let block = Block::bordered()
-            .title(" loss landscape (bands = contour levels) · ★ minimum ")
-            .border_style(theme::dim());
+        let block = Block::bordered().title(" loss landscape (bands = contour levels) · ★ minimum ").border_style(theme::dim());
         let inner = block.inner(main);
         f.render_widget(block, main);
         let (xr, yr) = if which == 2 { ((-2.2, 2.2), (-1.0, 3.0)) } else { ((-5.0, 5.0), (-2.5, 2.5)) };

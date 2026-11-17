@@ -130,7 +130,10 @@ impl Lab for KnnLab {
             kv_colored(&format!("{} votes", theme::class_name(2)), format!("{}", vote.votes[2]), theme::class_fg(2)),
             kv_colored("prediction", theme::class_name(vote.class), theme::class_fg(vote.class)),
             Line::default(),
-            kv("train accuracy", format!("{:.0}%", 100.0 * knn::accuracy(&self.train.x, &self.train.y, 3, &self.train.x, &self.train.y, k))),
+            kv(
+                "train accuracy",
+                format!("{:.0}%", 100.0 * knn::accuracy(&self.train.x, &self.train.y, 3, &self.train.x, &self.train.y, k)),
+            ),
             kv("validation acc.", format!("{:.0}%", 100.0 * self.val_acc(k))),
             Line::default(),
             note("validation accuracy by k:"),

@@ -202,7 +202,12 @@ fn selftest(out: &mut dyn Write) -> std::io::Result<bool> {
             thin
         ),
     )?;
-    check(out, "labs", labs::LABS.iter().all(|l| labs::create(l.id).is_some()), format!("{} labs, {} missions", labs::LABS.len(), labs::total_missions()))?;
+    check(
+        out,
+        "labs",
+        labs::LABS.iter().all(|l| labs::create(l.id).is_some()),
+        format!("{} labs, {} missions", labs::LABS.len(), labs::total_missions()),
+    )?;
 
     // Recompute every numeric answer that carries an independent check, and
     // make sure each stored answer is accepted by its own validator.
@@ -297,7 +302,12 @@ fn selftest(out: &mut dyn Write) -> std::io::Result<bool> {
     let mut clf = LogisticRegression::new(2);
     for epoch in 0..=300 {
         if epoch % 100 == 0 {
-            writeln!(out, "    epoch {epoch:>4}  loss {:.4}  train acc {:.1}%", clf.loss(&train.x, &train.y), 100.0 * clf.accuracy(&train.x, &train.y))?;
+            writeln!(
+                out,
+                "    epoch {epoch:>4}  loss {:.4}  train acc {:.1}%",
+                clf.loss(&train.x, &train.y),
+                100.0 * clf.accuracy(&train.x, &train.y)
+            )?;
         }
         clf.step(&train.x, &train.y, 0.5);
     }
@@ -310,7 +320,12 @@ fn selftest(out: &mut dyn Write) -> std::io::Result<bool> {
     let cfg = TrainConfig { lr: 0.05, optimizer: OptKind::Adam, ..Default::default() };
     for epoch in 0..=1000 {
         if epoch % 250 == 0 {
-            writeln!(out, "    epoch {epoch:>4}  loss {:.4}  acc {:.0}%", net.loss(&xor.x, &xor.y), 100.0 * net.accuracy(&xor.x, &xor.y))?;
+            writeln!(
+                out,
+                "    epoch {epoch:>4}  loss {:.4}  acc {:.0}%",
+                net.loss(&xor.x, &xor.y),
+                100.0 * net.accuracy(&xor.x, &xor.y)
+            )?;
         }
         net.train_epoch(&xor.x, &xor.y, &cfg, &mut rng);
     }

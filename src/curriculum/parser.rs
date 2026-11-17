@@ -127,8 +127,7 @@ fn parse_problems(lines: &[&str]) -> Result<Vec<Problem>, String> {
                 let p = current.as_mut().ok_or_else(|| format!("'{line}' appears before any Q: line"))?;
                 match tag {
                     'I' => {
-                        let valid = !text.is_empty()
-                            && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+                        let valid = !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
                         if !valid {
                             return Err(format!("I: '{text}' in '{}' must be letters, digits, '-' or '_'", p.question));
                         }
@@ -159,9 +158,7 @@ fn parse_problems(lines: &[&str]) -> Result<Vec<Problem>, String> {
                     'N' => {
                         let part = p.parts.last_mut().ok_or_else(|| format!("N: before A: in '{}'", p.question))?;
                         match part.answer.as_mut() {
-                            Some(Answer::Alg { forbid, .. }) => {
-                                forbid.extend(text.split('|').map(|s| s.trim().to_string()))
-                            }
+                            Some(Answer::Alg { forbid, .. }) => forbid.extend(text.split('|').map(|s| s.trim().to_string())),
                             _ => return Err(format!("N: only applies to alg answers ('{}')", p.question)),
                         }
                         last = Field::Other;
@@ -352,7 +349,10 @@ S: s
         assert_eq!(p[1].options, vec!["first", "second"]);
         assert_eq!(p[2].parts.len(), 2);
         assert_eq!(p[2].parts[1].prompt, "Divide by 3: what is x?");
-        assert_eq!(p[3].parts[0].answer.check("3(x+2)"), Verdict::Incorrect(Some("that is equivalent, but it isn't in the form asked for".into())));
+        assert_eq!(
+            p[3].parts[0].answer.check("3(x+2)"),
+            Verdict::Incorrect(Some("that is equivalent, but it isn't in the form asked for".into()))
+        );
         assert!(p[3].parts[0].answer.check("3x+6").is_correct());
     }
 

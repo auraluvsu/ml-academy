@@ -172,8 +172,22 @@ impl Lab for LogRegLab {
         widgets::region_plot(f.buffer_mut(), inner, XR, YR, &|x, y| theme::prob_shade(model.predict_proba(&[x, y])), &points);
 
         let [left, right] = Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(bottom);
-        widgets::line_chart(f, left, "cross-entropy loss", &[Series { name: "loss", color: Color::LightCyan, data: &self.loss_hist }], Some(0.0), None);
-        widgets::line_chart(f, right, "test accuracy", &[Series { name: "acc", color: Color::LightGreen, data: &self.acc_hist }], Some(0.0), Some(1.0));
+        widgets::line_chart(
+            f,
+            left,
+            "cross-entropy loss",
+            &[Series { name: "loss", color: Color::LightCyan, data: &self.loss_hist }],
+            Some(0.0),
+            None,
+        );
+        widgets::line_chart(
+            f,
+            right,
+            "test accuracy",
+            &[Series { name: "acc", color: Color::LightGreen, data: &self.acc_hist }],
+            Some(0.0),
+            Some(1.0),
+        );
 
         let (w1, w2, b) = (self.model.w[0], self.model.w[1], self.model.b);
         let (gw, gb) = self.model.gradients(&self.train.x, &self.train.y);
@@ -191,7 +205,11 @@ impl Lab for LogRegLab {
             kv("boundary (z=0)", boundary),
             kv_colored("loss (BCE)", format!("{:.4}", self.model.loss(&self.train.x, &self.train.y)), Color::LightCyan),
             kv("train accuracy", format!("{:.1}%", 100.0 * self.model.accuracy(&self.train.x, &self.train.y))),
-            kv_colored("test accuracy", format!("{:.1}%", 100.0 * self.model.accuracy(&self.test.x, &self.test.y)), Color::LightGreen),
+            kv_colored(
+                "test accuracy",
+                format!("{:.1}%", 100.0 * self.model.accuracy(&self.test.x, &self.test.y)),
+                Color::LightGreen,
+            ),
             kv("gradients", format!("{:.3}, {:.3}, {:.3}", gw[0], gw[1], gb)),
             kv("‖w‖", format!("{:.3}  (confidence)", (w1 * w1 + w2 * w2).sqrt())),
             kv("status", if self.running { "training…" } else { "paused" }),
@@ -202,7 +220,9 @@ impl Lab for LogRegLab {
     fn missions(&self) -> Vec<Mission> {
         vec![
             Mission { id: "acc95", text: "Train to at least 95% test accuracy", done: self.done[0] },
-            Mission { id: "manual", text: "After a reset, place the boundary by hand: ≥ 90% train accuracy", done: self.done[1] },
+            Mission {
+                id: "manual", text: "After a reset, place the boundary by hand: ≥ 90% train accuracy", done: self.done[1]
+            },
             Mission { id: "l2", text: "Train 100 epochs with L2 ≥ 0.1 and watch ‖w‖ shrink", done: self.done[2] },
         ]
     }

@@ -16,7 +16,10 @@ use ratatui::widgets::{Axis, Block, Chart, Dataset, GraphType, Paragraph, Wrap};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
-    Float { step: f64, decimals: usize },
+    Float {
+        step: f64,
+        decimals: usize,
+    },
     Int,
     /// Moves along the ladder 1, 2, 5, 10, 20, 50, ... (good for learning rates).
     Log,
@@ -218,8 +221,7 @@ pub fn side_panel(f: &mut Frame, area: Rect, params: &Params, info: Vec<Line<'st
         (missions.len() as u16 + 2).min(area.height / 3)
     };
     let [top, mid, bottom] =
-        Layout::vertical([Constraint::Length(params.height()), Constraint::Min(3), Constraint::Length(mission_h)])
-            .areas(area);
+        Layout::vertical([Constraint::Length(params.height()), Constraint::Min(3), Constraint::Length(mission_h)]).areas(area);
     params.render(f, top);
     f.render_widget(
         Paragraph::new(info).wrap(Wrap { trim: false }).block(Block::bordered().title(" Readout ").border_style(theme::dim())),
@@ -240,7 +242,7 @@ pub fn side_panel(f: &mut Frame, area: Rect, params: &Params, info: Vec<Line<'st
             })
             .collect();
         f.render_widget(
-if roomy { Paragraph::new(lines).wrap(Wrap { trim: false }) } else { Paragraph::new(lines) }
+            if roomy { Paragraph::new(lines).wrap(Wrap { trim: false }) } else { Paragraph::new(lines) }
                 .block(Block::bordered().title(" Missions ").border_style(Style::new().fg(theme::HEADING))),
             bottom,
         );
@@ -387,12 +389,7 @@ pub fn line_chart(f: &mut Frame, area: Rect, title: &str, series: &[Series], y_f
     };
     let chart = Chart::new(datasets)
         .block(Block::bordered().title(format!(" {title} ")).border_style(theme::dim()))
-        .x_axis(
-            Axis::default()
-                .style(theme::dim())
-                .bounds([0.0, x_max])
-                .labels(["0".to_string(), format!("{x_max:.0}")]),
-        )
+        .x_axis(Axis::default().style(theme::dim()).bounds([0.0, x_max]).labels(["0".to_string(), format!("{x_max:.0}")]))
         .y_axis(Axis::default().style(theme::dim()).bounds([y0, y1]).labels([fmt(y0), fmt((y0 + y1) / 2.0), fmt(y1)]));
     f.render_widget(chart, area);
 }
@@ -407,7 +404,15 @@ pub fn tick_step(span: f64) -> f64 {
     }
     let mag = 10f64.powf(raw.log10().floor());
     let norm = raw / mag;
-    (if norm <= 1.0 { 1.0 } else if norm <= 2.0 { 2.0 } else if norm <= 5.0 { 5.0 } else { 10.0 }) * mag
+    (if norm <= 1.0 {
+        1.0
+    } else if norm <= 2.0 {
+        2.0
+    } else if norm <= 5.0 {
+        5.0
+    } else {
+        10.0
+    }) * mag
 }
 
 /// Draw x/y axes through the origin (or the nearest edge) with tick labels.

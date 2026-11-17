@@ -256,10 +256,8 @@ fn data_dir(overridden: Option<PathBuf>, appdata: Option<PathBuf>, home: Option<
     if let Some(dir) = overridden {
         return dir;
     }
-    if windows {
-        if let Some(dir) = appdata {
-            return dir.join("ml-academy");
-        }
+    if windows && let Some(dir) = appdata {
+        return dir.join("ml-academy");
     }
     home.unwrap_or_else(|| PathBuf::from(".")).join(".local").join("share").join("ml-academy")
 }
@@ -402,8 +400,8 @@ impl Store {
     /// app save at once. Files from older versions are upgraded first.
     pub fn import_from(&mut self, path: &Path, course: &Course) -> Result<ImportSummary, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
-        let mut theirs: Progress = serde_json::from_str(&text)
-            .map_err(|e| format!("{} is not an ML Academy progress file ({e})", path.display()))?;
+        let mut theirs: Progress =
+            serde_json::from_str(&text).map_err(|e| format!("{} is not an ML Academy progress file ({e})", path.display()))?;
         theirs.upgrade(course);
         let before = (self.data.lessons.values().map(|l| l.solved.len()).sum::<usize>(), self.missions_done());
         self.data.merge(&theirs);
@@ -765,7 +763,10 @@ mod tests {
     fn data_directory_per_platform() {
         let p = |s: &str| Some(PathBuf::from(s));
         assert_eq!(data_dir(None, None, p("/home/ada"), false), PathBuf::from("/home/ada/.local/share/ml-academy"));
-        assert_eq!(data_dir(None, p("C:/Users/ada/AppData/Roaming"), None, true), PathBuf::from("C:/Users/ada/AppData/Roaming/ml-academy"));
+        assert_eq!(
+            data_dir(None, p("C:/Users/ada/AppData/Roaming"), None, true),
+            PathBuf::from("C:/Users/ada/AppData/Roaming/ml-academy")
+        );
         // APPDATA is ignored off Windows, and an explicit override always wins
         assert_eq!(data_dir(None, p("/x"), p("/home/ada"), false), PathBuf::from("/home/ada/.local/share/ml-academy"));
         assert_eq!(data_dir(p("/custom"), p("/x"), p("/home/ada"), true), PathBuf::from("/custom"));
@@ -972,10 +973,12 @@ mod tests {
         std::fs::write(dir.join("progress.json.tmp"), "not a backup").unwrap();
         std::fs::write(&path, "current").unwrap();
         let newest = backup(&path).unwrap();
-        let names: Vec<String> =
-            backups(&path).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = backups(&path).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(names.len(), KEEP_BACKUPS);
-        assert_eq!(names[..4], ["progress.json.300.bak", "progress.json.400.bak", "progress.json.500.bak", "progress.json.600.bak"]);
+        assert_eq!(
+            names[..4],
+            ["progress.json.300.bak", "progress.json.400.bak", "progress.json.500.bak", "progress.json.600.bak"]
+        );
         assert_eq!(backups(&path).last(), Some(&newest));
         assert!(dir.join("progress.json.tmp").exists(), "other files are left alone");
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());

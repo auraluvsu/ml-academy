@@ -59,7 +59,7 @@ impl KMeansLab {
         let blobs = self.params.geti("blobs");
         let spread = self.params.get("spread");
         // spread the blob centres around a circle with some jitter
-        let offset = rng.range(0.0, 6.28);
+        let offset = rng.range(0.0, std::f64::consts::TAU);
         self.points.clear();
         for b in 0..blobs {
             let angle = offset + b as f64 * 2.0 * std::f64::consts::PI / blobs as f64;
@@ -139,7 +139,7 @@ impl Lab for KMeansLab {
             return false;
         }
         self.frame += 1;
-        if self.frame % 8 == 0 {
+        if self.frame.is_multiple_of(8) {
             self.step();
             return true;
         }
@@ -151,9 +151,7 @@ impl Lab for KMeansLab {
         let (xr, yr) = ((-7.5, 7.5), (-6.0, 6.0));
         let k = self.km.centroids.len();
         let clusters: Vec<Vec<(f64, f64)>> = (0..k)
-            .map(|c| {
-                self.points.iter().zip(&self.km.assignment).filter(|(_, a)| **a == c).map(|(p, _)| (p[0], p[1])).collect()
-            })
+            .map(|c| self.points.iter().zip(&self.km.assignment).filter(|(_, a)| **a == c).map(|(p, _)| (p[0], p[1])).collect())
             .collect();
         let centroids = &self.km.centroids;
         let c = canvas(" points marked by nearest centroid (✚) ".into(), xr, yr, |ctx| {

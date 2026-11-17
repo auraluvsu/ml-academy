@@ -80,7 +80,9 @@ impl WindowSettings {
         let (cx, cy) = (x.saturating_add((size.0 / 2) as i32), y.saturating_add(16));
         monitors
             .iter()
-            .any(|m| cx >= m.x && cy >= m.y && cx < m.x.saturating_add(m.width as i32) && cy < m.y.saturating_add(m.height as i32))
+            .any(|m| {
+                cx >= m.x && cy >= m.y && cx < m.x.saturating_add(m.width as i32) && cy < m.y.saturating_add(m.height as i32)
+            })
             .then_some((x, y))
     }
 }
@@ -98,7 +100,13 @@ mod tests {
         assert_eq!(path, dir.join("window.json"));
         assert_eq!(WindowSettings::load(&path), WindowSettings::default(), "missing file");
 
-        let s = WindowSettings { zoom: 1.21, size: Some((1000.0, 700.0)), position: Some((40, 30)), maximized: true, fullscreen: false };
+        let s = WindowSettings {
+            zoom: 1.21,
+            size: Some((1000.0, 700.0)),
+            position: Some((40, 30)),
+            maximized: true,
+            fullscreen: false,
+        };
         s.save(&path).unwrap();
         assert_eq!(WindowSettings::load(&path), s);
 

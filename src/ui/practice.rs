@@ -181,11 +181,13 @@ impl PracticeView {
                     }
                 }
                 KeyCode::F(2) => {
-                    self.feedback = Some((Tone::Neutral, "Solution revealed — this one won't count as solved this session.".into()));
+                    self.feedback =
+                        Some((Tone::Neutral, "Solution revealed — this one won't count as solved this session.".into()));
                     self.finish_problem(false, lesson, store);
                 }
                 KeyCode::Char('s') if ctrl => {
-                    self.feedback = Some((Tone::Neutral, "Solution revealed — this one won't count as solved this session.".into()));
+                    self.feedback =
+                        Some((Tone::Neutral, "Solution revealed — this one won't count as solved this session.".into()));
                     self.finish_problem(false, lesson, store);
                 }
                 KeyCode::Char('n') if ctrl => {
@@ -196,10 +198,8 @@ impl PracticeView {
                 KeyCode::Backspace => {
                     self.input.pop();
                 }
-                KeyCode::Char(c) if !ctrl => {
-                    if self.input.chars().count() < 80 {
-                        self.input.push(c);
-                    }
+                KeyCode::Char(c) if !ctrl && self.input.chars().count() < 80 => {
+                    self.input.push(c);
                 }
                 _ => {}
             },
@@ -244,7 +244,13 @@ impl PracticeView {
 
         // ---- header with progress markers
         let mut markers = vec![Span::styled(
-            format!(" Practice · {} {}   Problem {} of {}   ", lesson.number, lesson.title, self.index + 1, lesson.problems.len()),
+            format!(
+                " Practice · {} {}   Problem {} of {}   ",
+                lesson.number,
+                lesson.title,
+                self.index + 1,
+                lesson.problems.len()
+            ),
             theme::title(),
         )];
         for (i, r) in self.results.iter().enumerate() {
@@ -266,7 +272,10 @@ impl PracticeView {
                 let letter = (b'A' + i as u8) as char;
                 let mut opt_lines = markdown::render(opt, width.saturating_sub(6));
                 if let Some(first) = opt_lines.first_mut() {
-                    first.spans.insert(0, Span::styled(format!("  {letter})  "), Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD)));
+                    first.spans.insert(
+                        0,
+                        Span::styled(format!("  {letter})  "), Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD)),
+                    );
                 }
                 for l in opt_lines.iter_mut().skip(1) {
                     l.spans.insert(0, Span::raw("      "));
@@ -302,7 +311,12 @@ impl PracticeView {
                 Tone::Neutral => theme::HEADING,
             };
             lines.extend(markdown::render(text, width).into_iter().map(|l| {
-                Line::from(l.spans.into_iter().map(|s| Span::styled(s.content, Style::new().fg(color).add_modifier(Modifier::BOLD))).collect::<Vec<_>>())
+                Line::from(
+                    l.spans
+                        .into_iter()
+                        .map(|s| Span::styled(s.content, Style::new().fg(color).add_modifier(Modifier::BOLD)))
+                        .collect::<Vec<_>>(),
+                )
             }));
         }
         for (i, hint) in problem.hints.iter().take(self.hints_shown).enumerate() {
@@ -313,7 +327,10 @@ impl PracticeView {
         }
         if self.phase == Phase::Review {
             lines.push(Line::default());
-            lines.push(Line::from(Span::styled("Worked solution", Style::new().fg(theme::ACCENT).add_modifier(Modifier::BOLD | Modifier::UNDERLINED))));
+            lines.push(Line::from(Span::styled(
+                "Worked solution",
+                Style::new().fg(theme::ACCENT).add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+            )));
             lines.extend(markdown::render(&problem.solution, width));
             lines.push(Line::default());
             let answers: Vec<String> = problem.parts.iter().map(|p| p.answer.display()).collect();
@@ -328,9 +345,12 @@ impl PracticeView {
         self.scroll = self.scroll.min(max_scroll);
         let more = if max_scroll > self.scroll { " PgDn for more ▼ " } else { "" };
         f.render_widget(
-            Paragraph::new(lines)
-                .scroll((self.scroll, 0))
-                .block(Block::bordered().border_style(theme::dim()).padding(Padding::horizontal(1)).title_bottom(Line::from(more).right_aligned())),
+            Paragraph::new(lines).scroll((self.scroll, 0)).block(
+                Block::bordered()
+                    .border_style(theme::dim())
+                    .padding(Padding::horizontal(1))
+                    .title_bottom(Line::from(more).right_aligned()),
+            ),
             body,
         );
 
@@ -362,9 +382,12 @@ impl PracticeView {
             )
         };
         f.render_widget(
-            Paragraph::new(vec![content, Line::from(Span::styled(format!("  expects {}", part.answer.format_hint()), theme::dim()))])
-                .wrap(Wrap { trim: false })
-                .block(Block::bordered().title(title).border_style(Style::new().fg(border))),
+            Paragraph::new(vec![
+                content,
+                Line::from(Span::styled(format!("  expects {}", part.answer.format_hint()), theme::dim())),
+            ])
+            .wrap(Wrap { trim: false })
+            .block(Block::bordered().title(title).border_style(Style::new().fg(border))),
             input_area,
         );
         let solved_before = store.is_solved(&lesson.id, &problem.id);
@@ -387,7 +410,7 @@ impl PracticeView {
         let score = self.score();
         let credit = self.credit();
         let hints: usize = self.results.iter().zip(&self.hints_used).filter(|(r, _)| **r == Some(true)).map(|(_, h)| h).sum();
-        let pct = if total == 0 { 0 } else { score * 100 / total };
+        let pct = (score * 100).checked_div(total).unwrap_or(0);
         let credit_pct = if total == 0 { 0.0 } else { credit * 100.0 / total as f64 };
         let (verdict, color) = match pct {
             100 if hints == 0 => ("Perfect — every problem solved without hints or the solution.", theme::GOOD),
@@ -397,7 +420,10 @@ impl PracticeView {
             _ => ("Not there yet — that's normal. Re-read the lesson, then press r to try again.", theme::HEADING),
         };
         let mut lines = vec![
-            Line::from(Span::styled("Session complete", Style::new().fg(theme::ACCENT).add_modifier(Modifier::BOLD | Modifier::UNDERLINED))),
+            Line::from(Span::styled(
+                "Session complete",
+                Style::new().fg(theme::ACCENT).add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+            )),
             Line::default(),
             Line::from(vec![
                 Span::raw("Score: "),
@@ -453,7 +479,10 @@ impl PracticeView {
                 theme::dim(),
             )));
             if store.lesson_complete(lesson) {
-                lines.push(Line::from(Span::styled("Lesson complete ✔", Style::new().fg(theme::GOOD).add_modifier(Modifier::BOLD))));
+                lines.push(Line::from(Span::styled(
+                    "Lesson complete ✔",
+                    Style::new().fg(theme::GOOD).add_modifier(Modifier::BOLD),
+                )));
             } else if !p.read {
                 lines.push(Line::from(Span::styled("Tip: read the lesson to the end to complete it.", theme::dim())));
             }

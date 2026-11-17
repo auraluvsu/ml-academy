@@ -155,8 +155,14 @@ impl MlpLab {
             self.train_acc_hist.remove(0);
             self.test_acc_hist.remove(0);
         }
-        let every = if self.epoch < 20 { 1 } else if self.epoch < 200 { 10 } else { 50 };
-        if self.epoch % every == 0 {
+        let every = if self.epoch < 20 {
+            1
+        } else if self.epoch < 200 {
+            10
+        } else {
+            50
+        };
+        if self.epoch.is_multiple_of(every) {
             self.log.push(format!("epoch {:>5}  loss {loss:.4}  acc {:>3.0}%", self.epoch, 100.0 * tr));
             if self.log.len() > 50 {
                 self.log.remove(0);
@@ -256,7 +262,10 @@ impl Lab for MlpLab {
             self.draw_patterns(f, top);
         } else {
             let block = Block::bordered()
-                .title(theme::localize(&format!(" {} — P(red) learned by the network   ● train ○ test ", DATASETS[self.dataset()])).into_owned())
+                .title(
+                    theme::localize(&format!(" {} — P(red) learned by the network   ● train ○ test ", DATASETS[self.dataset()]))
+                        .into_owned(),
+                )
                 .border_style(theme::dim());
             let inner = block.inner(top);
             f.render_widget(block, top);
@@ -274,7 +283,14 @@ impl Lab for MlpLab {
         }
 
         let [left, right] = Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(bottom);
-        widgets::line_chart(f, left, "loss per epoch", &[Series { name: "loss", color: Color::LightCyan, data: &self.loss_hist }], Some(0.0), None);
+        widgets::line_chart(
+            f,
+            left,
+            "loss per epoch",
+            &[Series { name: "loss", color: Color::LightCyan, data: &self.loss_hist }],
+            Some(0.0),
+            None,
+        );
         widgets::line_chart(
             f,
             right,

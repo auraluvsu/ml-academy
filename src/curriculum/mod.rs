@@ -123,10 +123,7 @@ const SOURCES: &[ModuleSource] = &[
     ModuleSource {
         title: "Capstone Model Builder",
         blurb: "Build, train and evaluate three models written from scratch in Rust: a regressor, a classifier and a neural network.",
-        chapters: &[
-            include_str!("../../content/m6_c1_capstone.md"),
-            include_str!("../../content/m6_c2_lab_bench.md"),
-        ],
+        chapters: &[include_str!("../../content/m6_c1_capstone.md"), include_str!("../../content/m6_c2_lab_bench.md")],
     },
 ];
 
@@ -283,8 +280,7 @@ mod tests {
             for (i, p) in l.problems.iter().enumerate() {
                 for part in &p.parts {
                     let Some(v) = &part.verify else { continue };
-                    let computed = expr::eval_str(v)
-                        .unwrap_or_else(|e| panic!("{} problem {}: verify '{v}': {e}", l.id, i + 1));
+                    let computed = expr::eval_str(v).unwrap_or_else(|e| panic!("{} problem {}: verify '{v}': {e}", l.id, i + 1));
                     match &part.answer {
                         Answer::Num { value, tol } => assert!(
                             (computed - value).abs() <= tol.max(1e-9),

@@ -3,6 +3,8 @@
 # version it is about to release.
 #
 # - "test" runs the full test-suite (maths engine, models, labs, UI, window renderer).
+# - "lint" checks formatting (cargo fmt) and lints (cargo clippy, warnings are errors).
+# - "msrv" builds with the oldest Rust the crate supports (rust-version in Cargo.toml).
 # - "windows" cross-compiles the Windows application (ml-academy.exe) with zig,
 #   exactly as scripts/build-windows.sh does locally, and uploads it.
 # - "linux" builds the terminal binary and uploads it.
@@ -58,6 +60,44 @@ jobs:
           restore-keys: test-${{ runner.os }}-
       - name: Run the tests
         run: cargo test --features gui
+
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust with rustfmt and clippy
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: lint-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: lint-${{ runner.os }}-
+      - name: cargo fmt
+        run: |
+          cargo fmt --check
+          (cd fuzz && cargo fmt --check)
+      - name: cargo clippy
+        run: cargo clippy --all-targets --features gui -- -D warnings
+
+  msrv:
+    name: Oldest supported Rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the rust-version from Cargo.toml
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          echo "Checking with Rust $msrv"
+          rustup toolchain install "$msrv" --profile minimal
+          rustup default "$msrv"
+      - name: cargo check
+        run: cargo check --all-targets --features gui
 
   windows:
     name: Windows application

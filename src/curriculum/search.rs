@@ -59,7 +59,7 @@ pub fn search(course: &Course, query: &str) -> Vec<Hit> {
         };
         hits.push(Hit { lesson: lesson.id.clone(), place, snippet: snippet(text, first, 70), score });
     }
-    hits.sort_by(|a, b| b.score.cmp(&a.score)); // stable: ties stay in course order
+    hits.sort_by_key(|h| std::cmp::Reverse(h.score)); // stable: ties stay in course order
     hits.truncate(MAX_HITS);
     hits
 }
@@ -118,7 +118,8 @@ mod tests {
         assert!(!both.is_empty());
         for h in &both {
             let l = c.lesson(&h.lesson).unwrap();
-            let all = format!("{} {} {}", l.title, l.body, l.problems.iter().map(|p| p.question.as_str()).collect::<String>()).to_lowercase();
+            let all = format!("{} {} {}", l.title, l.body, l.problems.iter().map(|p| p.question.as_str()).collect::<String>())
+                .to_lowercase();
             assert!(all.contains("sigmoid") && all.contains("cross-entropy"));
         }
         assert!(search(&c, "sigmoid xyzzy-not-a-word").is_empty());
@@ -134,13 +135,16 @@ mod tests {
             .lessons()
             .find_map(|l| {
                 l.problems.iter().enumerate().find_map(|(i, p)| {
-                    p.question.split_whitespace().map(|w| w.trim_matches(|ch: char| !ch.is_alphanumeric()).to_lowercase()).find(|w| {
-                        w.len() > 6
-                            && !l.title.to_lowercase().contains(w.as_str())
-                            && !l.body.to_lowercase().contains(w.as_str())
-                            && l.problems[..i].iter().all(|q| !q.question.to_lowercase().contains(w.as_str()))
-                    })
-                    .map(|w| (l, i, w))
+                    p.question
+                        .split_whitespace()
+                        .map(|w| w.trim_matches(|ch: char| !ch.is_alphanumeric()).to_lowercase())
+                        .find(|w| {
+                            w.len() > 6
+                                && !l.title.to_lowercase().contains(w.as_str())
+                                && !l.body.to_lowercase().contains(w.as_str())
+                                && l.problems[..i].iter().all(|q| !q.question.to_lowercase().contains(w.as_str()))
+                        })
+                        .map(|w| (l, i, w))
                 })
             })
             .unwrap();
@@ -150,7 +154,8 @@ mod tests {
 
     #[test]
     fn snippets_are_one_line_around_the_match() {
-        let text = "# Heading\n\nSome **bold** words, then the gradient appears here and the text goes on for quite a while after it.";
+        let text =
+            "# Heading\n\nSome **bold** words, then the gradient appears here and the text goes on for quite a while after it.";
         let s = snippet(text, "GRADIENT", 30);
         assert!(s.contains("gradient") && !s.contains('\n') && !s.contains("**"), "{s}");
         assert!(s.starts_with('…') && s.ends_with('…'));

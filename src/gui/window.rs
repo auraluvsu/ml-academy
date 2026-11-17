@@ -183,10 +183,10 @@ impl Gui {
         }
         self.settings.zoom = self.zoom;
         // (the smoke test's path is in its own temporary directory)
-        if let Err(e) = self.settings.save(&self.settings_path) {
-            if self.smoke_test {
-                self.error = Some(format!("could not save the window settings: {e}"));
-            }
+        if let Err(e) = self.settings.save(&self.settings_path)
+            && self.smoke_test
+        {
+            self.error = Some(format!("could not save the window settings: {e}"));
         }
     }
 
@@ -248,12 +248,12 @@ impl Gui {
     fn smoke_step(&mut self) {
         let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
         let script: &[(u32, &[KeyCode])] = &[
-            (2, &[KeyCode::Enter, KeyCode::Enter]),             // open the first lesson
-            (4, &[KeyCode::Char('p')]),                         // practise
+            (2, &[KeyCode::Enter, KeyCode::Enter]), // open the first lesson
+            (4, &[KeyCode::Char('p')]),             // practise
             (6, &[KeyCode::Char('1'), KeyCode::Char('2'), KeyCode::Enter]),
             (8, &[KeyCode::Esc, KeyCode::Esc, KeyCode::Char('6')]),
             (10, &[KeyCode::Down, KeyCode::Down, KeyCode::Down, KeyCode::Down, KeyCode::Enter]), // a capstone lab
-            (12, &[KeyCode::Char(' ')]),                        // train for a few ticks
+            (12, &[KeyCode::Char(' ')]),                                                         // train for a few ticks
             (22, &[KeyCode::Esc, KeyCode::Char('q')]),
         ];
         if self.ticks == 14 {
@@ -287,10 +287,10 @@ impl Gui {
 
 impl ApplicationHandler for Gui {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_none() {
-            if let Err(e) = self.create_window(event_loop) {
-                self.fail(event_loop, e);
-            }
+        if self.window.is_none()
+            && let Err(e) = self.create_window(event_loop)
+        {
+            self.fail(event_loop, e);
         }
     }
 
@@ -310,7 +310,8 @@ impl ApplicationHandler for Gui {
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 if let Some(shortcut) = keys::shortcut(&event.logical_key, self.mods) {
                     self.shortcut(shortcut);
-                } else if let Some(key) = keys::translate(&event.logical_key, event.text.as_ref().map(|t| t.as_str()), self.mods) {
+                } else if let Some(key) = keys::translate(&event.logical_key, event.text.as_ref().map(|t| t.as_str()), self.mods)
+                {
                     self.app.on_key(key);
                     self.dirty = true;
                 }
@@ -338,10 +339,10 @@ impl ApplicationHandler for Gui {
             self.finish(event_loop);
             return;
         }
-        if std::mem::take(&mut self.dirty) {
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
+        if std::mem::take(&mut self.dirty)
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
         }
         event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_tick));
     }
@@ -362,7 +363,8 @@ pub fn run(options: Options) -> Result<String, String> {
     let settings_path = WindowSettings::path_beside(&path);
     let store = Store::load(path);
     let (cols, rows) = DEFAULT_GRID;
-    let terminal = Terminal::new(TestBackend::new(cols, rows)).map_err(|e| e.to_string())?;
+    // the in-memory backend can't fail
+    let Ok(terminal) = Terminal::new(TestBackend::new(cols, rows));
 
     let mut gui = Gui {
         app: App::new(course, store),
