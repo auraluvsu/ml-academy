@@ -16,6 +16,11 @@ name: Build
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp into the build (empty keeps Cargo.toml's)
+        type: string
+        default: ""
   workflow_call:
     inputs:
       version:
