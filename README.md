@@ -73,9 +73,8 @@ Extra keys in the window: `Ctrl` `+` / `Ctrl` `-` / `Ctrl` `0` zoom, `F11`
 full screen, `Ctrl` `V` paste. The zoom, window size and position, and whether it was maximised or
 full screen, are remembered in `window.json` next to `progress.json`.
 
-Download it from the repository's *Releases* page. Between releases, every
-push to `master` also rebuilds it: download `ml-academy-windows` from the
-latest run of the **Build** workflow under the *Actions* tab.
+Download it from the repository's *Releases* page; every merge to `master`
+publishes a new one.
 
 ### On macOS and Linux
 
@@ -88,19 +87,29 @@ with `./scripts/package-macos.sh` (on a Mac) or `./scripts/package-linux-gui.sh`
 
 ## Releases
 
-Pushing a version tag publishes a release with the Windows executable, the
-Linux terminal and window apps, the macOS app and a `SHA256SUMS` file:
+Every merge to `master` publishes a release with its own tag: the Windows
+executable, the Linux terminal and window apps, the macOS app and a
+`SHA256SUMS` file. The version follows the conventional commits merged since
+the previous release:
 
-```sh
-# bump `version` in Cargo.toml first, commit, then:
-git tag v1.1.0
-git push origin v1.1.0
-```
+| Since the last release | Next version |
+| --- | --- |
+| a breaking change (`feat!: …`, or a `BREAKING CHANGE:` footer) | 2.0.0 |
+| at least one `feat: …` | 1.1.0 |
+| anything else (`fix`, `docs`, `ci`, …) | 1.0.1 |
 
-The **Release** workflow checks that the tag matches `Cargo.toml`, runs the
-tests, builds everything and writes the notes from the conventional
-commits since the previous tag (`scripts/release-notes.sh v1.1.0` previews
-them locally).
+`scripts/next-version.sh` shows what the next version will be, and
+`scripts/release-notes.sh v1.1.0 HEAD` previews its notes. The **Release**
+workflow stamps the version into the build (`ml-academy --version` reports
+it), runs the tests, builds everything and creates the tag with the release.
+Tags are the record of versions; the `version` in `Cargo.toml` is only used
+for local builds and until the first tag.
+
+To release a particular version instead, push its tag yourself
+(`git tag v2.0.0 && git push origin v2.0.0`).
+
+Pull requests run the **Build** workflow (tests and every package), so its
+artifacts can be tried before merging.
 
 To build it yourself on Linux (cross-compiling with zig as the linker):
 

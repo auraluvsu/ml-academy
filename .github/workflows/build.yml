@@ -1,4 +1,6 @@
-# Rebuilds ML Academy on every push or merge to master.
+# Tests and builds ML Academy for every pull request (and on demand). Every
+# merge to master is built by release.yml, which calls this workflow with the
+# version it is about to release.
 #
 # - "test" runs the full test-suite (maths engine, models, labs, UI, window renderer).
 # - "windows" cross-compiles the Windows application (ml-academy.exe) with zig,
@@ -8,17 +10,25 @@
 #   zig, and checks the icon and version details were still embedded.
 #
 # Download the results from the run's "Artifacts" section on GitHub.
-# release.yml also calls this workflow to build the files for a release.
 #
 # "linux-gui" and "macos" build the window app for Linux and macOS, run its
 # smoke test (under xvfb on Linux) and upload packaged archives.
 name: Build
 
 on:
-  push:
-    branches: [master]
+  pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp into the build (empty keeps Cargo.toml's)
+        type: string
+        default: ""
   workflow_call:
+    inputs:
+      version:
+        description: Version to stamp into the build (empty keeps Cargo.toml's)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -55,6 +65,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp the release version
+        if: inputs.version != ''
+        run: ./scripts/set-version.sh "${{ inputs.version }}"
       - name: Install Rust with the Windows target
         run: |
           rustup toolchain install stable --profile minimal
@@ -128,6 +141,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp the release version
+        if: inputs.version != ''
+        run: ./scripts/set-version.sh "${{ inputs.version }}"
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: actions/cache@v4
@@ -154,6 +170,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp the release version
+        if: inputs.version != ''
+        run: ./scripts/set-version.sh "${{ inputs.version }}"
       - name: Install Rust, and a virtual display for the smoke test
         run: |
           rustup toolchain install stable --profile minimal
@@ -186,6 +205,9 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp the release version
+        if: inputs.version != ''
+        run: ./scripts/set-version.sh "${{ inputs.version }}"
       - name: Install Rust for Apple silicon and Intel
         run: |
           rustup toolchain install stable --profile minimal

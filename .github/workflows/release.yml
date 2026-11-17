@@ -1,50 +1,77 @@
-# Publishes a GitHub Release when a version tag is pushed:
+# Publishes a GitHub Release for every merge to master, so each one has its
+# own tag and downloadable files. The version comes from the conventional
+# commits since the last tag (scripts/next-version.sh):
 #
-#   git tag v1.1.0 && git push origin v1.1.0
+#   a breaking change ("feat!:" or a "BREAKING CHANGE:" footer) -> next major
+#   any "feat:"                                                 -> next minor
+#   anything else                                               -> next patch
 #
-# The tag must match `version` in Cargo.toml. Everything is built by
-# build.yml (tests first): the Windows app, the Linux terminal app, the Linux
-# window app and the macOS app bundle. They are attached to the release with
-# a SHA256SUMS file and notes grouped from the conventional commits since the
-# last tag.
+# Pushing a v* tag yourself still works and releases exactly that version.
+#
+# Everything is built by build.yml (tests first) with the version stamped in:
+# the Windows app, the Linux terminal app, the Linux window app and the macOS
+# app bundle. They are attached with a SHA256SUMS file and notes grouped from
+# the commits since the previous tag. The tag itself is created along with the
+# release; tags made by this workflow's token don't start another run.
 name: Release
 
 on:
   push:
+    branches: [master]
     tags: ["v*"]
 
 permissions:
   contents: read
 
+# one release at a time, in order, so two quick merges get consecutive versions
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
   version:
-    name: Check the version
+    name: Choose the version
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+      skip: ${{ steps.pick.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
-      - name: Tag matches Cargo.toml
+        with:
+          fetch-depth: 0
+      - name: Pick the next version
+        id: pick
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
-            exit 1
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=${GITHUB_REF_NAME#v}
+          elif tag=$(git tag --points-at HEAD --list 'v[0-9]*' | head -n 1) && [ -n "$tag" ]; then
+            echo "::notice::$GITHUB_SHA is already released as $tag"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          else
+            version=$(./scripts/next-version.sh)
           fi
+          echo "Releasing $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build
     needs: version
+    if: needs.version.outputs.skip != 'true'
     uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
 
   publish:
     name: Publish the release
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: v${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,7 +81,7 @@ jobs:
           path: artifacts
       - name: Name, package and checksum the files
         run: |
-          version=${GITHUB_REF_NAME#v}
+          version=$VERSION
           mkdir release
           cp artifacts/ml-academy-windows/ml-academy.exe "release/ml-academy-$version-windows-x86_64.exe"
           install -m 755 artifacts/ml-academy-linux/ml-academy staging-ml-academy
@@ -68,12 +95,13 @@ jobs:
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
       - name: Write the release notes
-        run: ./scripts/release-notes.sh "$GITHUB_REF_NAME" > notes.md
+        run: ./scripts/release-notes.sh "$TAG" "$GITHUB_SHA" > notes.md
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release/* \
-            --verify-tag \
-            --title "ML Academy ${GITHUB_REF_NAME#v}" \
+          # a pushed tag already exists; otherwise this creates it at the merged commit
+          gh release create "$TAG" release/* \
+            --target "$GITHUB_SHA" \
+            --title "ML Academy $VERSION" \
             --notes-file notes.md

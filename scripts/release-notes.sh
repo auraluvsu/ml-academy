@@ -2,6 +2,7 @@
 # Write Markdown release notes for a tag from its conventional commits.
 #
 #   scripts/release-notes.sh v1.1.0 > notes.md
+#   scripts/release-notes.sh v1.1.0 HEAD   # before the tag exists
 #
 # Commits since the previous tag (or since the start, for the first release)
 # are grouped by type: feat, fix, perf, docs, then everything else. A "!"
@@ -9,12 +10,21 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-tag=${1:?usage: release-notes.sh <tag>}
-if previous=$(git describe --tags --abbrev=0 "$tag^" 2>/dev/null); then
-    range="$previous..$tag"
+tag=${1:?usage: release-notes.sh <tag> [commit]}
+# the commit being released: the tag itself if it exists, else the given commit
+target=${2:-$tag}
+if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+    target=$tag
+fi
+if [ "$target" = "$tag" ]; then
+    previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$tag^" 2>/dev/null) || previous=""
 else
-    previous=""
-    range="$tag"
+    previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$target" 2>/dev/null) || previous=""
+fi
+if [ -n "$previous" ]; then
+    range="$previous..$target"
+else
+    range="$target"
 fi
 
 git log --no-merges --reverse --format='%h %s' "$range" | awk -v repo="${GITHUB_REPOSITORY:-}" '
