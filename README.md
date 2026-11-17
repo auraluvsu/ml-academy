@@ -38,11 +38,13 @@ Non-interactive commands:
 ml-academy --outline          # print the whole curriculum
 ml-academy --progress         # summarise saved progress
 ml-academy --selftest         # recompute every checked answer and train the three capstone models
-ml-academy --reset-progress   # delete saved progress (a .bak copy is kept)
+ml-academy --reset-progress   # delete saved progress (a timestamped .bak copy is kept)
 ```
 
 Progress is saved to `~/.local/share/ml-academy/progress.json`
-(`ML_ACADEMY_DATA_DIR` overrides the directory).
+(`ML_ACADEMY_DATA_DIR` overrides the directory). Resetting, or finding the file
+unreadable, first copies it to `progress.json.<unix-time>.bak` beside it; the
+newest five backups are kept.
 
 ## Windows application
 
