@@ -123,6 +123,12 @@ impl FinderView {
         }
     }
 
+    /// Pasted text becomes (part of) the query.
+    pub fn paste(&mut self, text: &str) {
+        self.query.push_str(&super::clipboard::single_line(text));
+        self.selected = 0;
+    }
+
     pub fn on_key(&mut self, key: KeyEvent, course: &Course) -> Action {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
@@ -275,6 +281,15 @@ mod tests {
         assert!(screen(&mut app, 100, 30).contains("1 result"));
         app.on_key(key(KeyCode::Enter));
         assert!(screen(&mut app, 100, 30).contains(&app.course.lesson(&lessons[5]).unwrap().title));
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn pasting_into_the_search_box() {
+        let mut app = app("finder-paste");
+        app.on_key(key(KeyCode::Char('/')));
+        app.paste("eigen\nvector");
+        assert!(screen(&mut app, 100, 30).contains("› eigen vector"));
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
     }
 }

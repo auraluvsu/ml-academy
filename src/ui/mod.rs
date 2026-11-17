@@ -102,8 +102,12 @@ impl App {
     /// Text pasted into the app (from the terminal or the window's
     /// clipboard) goes to whatever is being typed into on the current screen.
     pub fn paste(&mut self, text: &str) {
-        if let Some(Screen::Practice(view)) = self.stack.last_mut() {
-            view.paste(text);
+        self.note_activity();
+        match self.stack.last_mut() {
+            Some(Screen::Practice(view)) => view.paste(text),
+            Some(Screen::Lesson(view)) => view.paste(text),
+            Some(Screen::Finder(view)) => view.paste(text),
+            _ => {}
         }
     }
 

@@ -29,6 +29,14 @@ impl LessonView {
         LessonView { id, scroll: 0, cache: None, viewport: 20, editing: None }
     }
 
+    /// Pasted text goes into the note while it is being edited (line breaks
+    /// and all).
+    pub fn paste(&mut self, text: &str) {
+        if let Some(note) = self.editing.as_mut() {
+            note.extend(text.chars().filter(|&c| c == '\n' || !c.is_control()));
+        }
+    }
+
     /// Keys while the note editor is open: everything types into the note
     /// except Esc, which saves and closes it.
     fn edit_note(&mut self, key: KeyEvent, store: &mut Store) {
@@ -256,9 +264,7 @@ mod tests {
             app.on_key(key(KeyCode::Char(c)));
         }
         app.on_key(key(KeyCode::Enter));
-        for c in "see 1.1.2".chars() {
-            app.on_key(key(KeyCode::Char(c)));
-        }
+        app.paste("see\u{1b} 1.1.2");
         let s = screen(&mut app, 100, 30);
         assert!(s.contains("Esc save") && s.contains("fractions? q") && s.contains("see 1.1.2█"), "{s}");
         assert_eq!(app.store.note(&first), "", "not saved until Esc");
