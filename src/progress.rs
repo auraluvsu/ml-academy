@@ -43,14 +43,29 @@ pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// Where progress lives. `ML_ACADEMY_DATA_DIR` overrides the default
-/// `~/.local/share/ml-academy` (useful for tests and portable installs).
+/// Where progress lives: `~/.local/share/ml-academy` on Linux and
+/// `%APPDATA%\\ml-academy` on Windows. `ML_ACADEMY_DATA_DIR` overrides both
+/// (useful for tests and portable installs).
 pub fn default_path() -> PathBuf {
-    if let Some(dir) = std::env::var_os("ML_ACADEMY_DATA_DIR") {
-        return PathBuf::from(dir).join("progress.json");
+    data_dir(
+        std::env::var_os("ML_ACADEMY_DATA_DIR").map(PathBuf::from),
+        std::env::var_os("APPDATA").map(PathBuf::from),
+        std::env::var_os("HOME").map(PathBuf::from),
+        cfg!(windows),
+    )
+    .join("progress.json")
+}
+
+fn data_dir(overridden: Option<PathBuf>, appdata: Option<PathBuf>, home: Option<PathBuf>, windows: bool) -> PathBuf {
+    if let Some(dir) = overridden {
+        return dir;
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    home.join(".local").join("share").join("ml-academy").join("progress.json")
+    if windows {
+        if let Some(dir) = appdata {
+            return dir.join("ml-academy");
+        }
+    }
+    home.unwrap_or_else(|| PathBuf::from(".")).join(".local").join("share").join("ml-academy")
 }
 
 #[derive(Debug)]
@@ -223,6 +238,16 @@ mod tests {
         assert!(Store::reset(&path).unwrap());
         assert!(!Store::reset(&path).unwrap());
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn data_directory_per_platform() {
+        let p = |s: &str| Some(PathBuf::from(s));
+        assert_eq!(data_dir(None, None, p("/home/ada"), false), PathBuf::from("/home/ada/.local/share/ml-academy"));
+        assert_eq!(data_dir(None, p("C:/Users/ada/AppData/Roaming"), None, true), PathBuf::from("C:/Users/ada/AppData/Roaming/ml-academy"));
+        // APPDATA is ignored off Windows, and an explicit override always wins
+        assert_eq!(data_dir(None, p("/x"), p("/home/ada"), false), PathBuf::from("/home/ada/.local/share/ml-academy"));
+        assert_eq!(data_dir(p("/custom"), p("/x"), p("/home/ada"), true), PathBuf::from("/custom"));
     }
 
     #[test]
