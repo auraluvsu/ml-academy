@@ -220,7 +220,7 @@ impl Lab for LinRegLab {
         widgets::line_chart(
             f,
             bottom,
-            "MSE per epoch (cyan train · yellow test)",
+            &theme::localize("MSE per epoch (cyan train · yellow test)"),
             &[
                 Series { name: "train", color: Color::LightCyan, data: &self.history_train },
                 Series { name: "test", color: Color::Yellow, data: &self.history_test },

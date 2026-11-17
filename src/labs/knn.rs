@@ -102,13 +102,13 @@ impl Lab for KnnLab {
             let cx = (((x - XR.0) / (XR.1 - XR.0)) * w as f64) as usize;
             let half = (((YR.1 - y) / (YR.1 - YR.0)) * 2.0 * h as f64) as usize;
             let idx = half.min((2 * h as usize).saturating_sub(1)) * w as usize + cx.min((w as usize).saturating_sub(1));
-            theme::CLASS_BG[cells.get(idx).copied().unwrap_or(0) as usize % 6]
+            theme::class_bg(cells.get(idx).copied().unwrap_or(0) as usize % 6)
         };
 
         let vote = knn::classify(&self.train.x, &self.train.y, 3, &q, k);
         let mut points: Vec<Point> = Vec::new();
         for (x, y) in self.val.x.iter().zip(&self.val.y) {
-            points.push(Point { x: x[0], y: x[1], symbol: '○', color: theme::CLASS_FG[*y] });
+            points.push(Point { x: x[0], y: x[1], symbol: '○', color: theme::class_fg(*y) });
         }
         for (i, (x, y)) in self.train.x.iter().zip(&self.train.y).enumerate() {
             let near = vote.neighbours.contains(&i);
@@ -116,19 +116,18 @@ impl Lab for KnnLab {
                 x: x[0],
                 y: x[1],
                 symbol: if near { '◉' } else { '●' },
-                color: if near { Color::White } else { theme::CLASS_FG[*y] },
+                color: if near { Color::White } else { theme::class_fg(*y) },
             });
         }
         points.push(Point { x: q[0], y: q[1], symbol: '✚', color: Color::White });
         widgets::region_plot(f.buffer_mut(), inner, XR, YR, &field, &points);
 
-        let names = ["blue", "red", "green"];
         let mut info: Vec<Line> = vec![
             note(format!("Query ({}, {}): its {k} nearest vote", q[0], q[1])),
-            kv_colored("blue votes", format!("{}", vote.votes[0]), theme::CLASS_FG[0]),
-            kv_colored("red votes", format!("{}", vote.votes[1]), theme::CLASS_FG[1]),
-            kv_colored("green votes", format!("{}", vote.votes[2]), theme::CLASS_FG[2]),
-            kv_colored("prediction", names[vote.class], theme::CLASS_FG[vote.class]),
+            kv_colored(&format!("{} votes", theme::class_name(0)), format!("{}", vote.votes[0]), theme::class_fg(0)),
+            kv_colored(&format!("{} votes", theme::class_name(1)), format!("{}", vote.votes[1]), theme::class_fg(1)),
+            kv_colored(&format!("{} votes", theme::class_name(2)), format!("{}", vote.votes[2]), theme::class_fg(2)),
+            kv_colored("prediction", theme::class_name(vote.class), theme::class_fg(vote.class)),
             Line::default(),
             kv("train accuracy", format!("{:.0}%", 100.0 * knn::accuracy(&self.train.x, &self.train.y, 3, &self.train.x, &self.train.y, k))),
             kv("validation acc.", format!("{:.0}%", 100.0 * self.val_acc(k))),

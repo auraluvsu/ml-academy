@@ -157,17 +157,17 @@ impl Lab for LogRegLab {
         let (main, side) = widgets::lab_split(area);
         let [top, bottom] = Layout::vertical([Constraint::Percentage(64), Constraint::Percentage(36)]).areas(main);
         let block = Block::bordered()
-            .title(" P(red): blue ≈ 0 · red ≈ 1 · pale band = boundary   ● train ○ test ")
+            .title(theme::localize(" P(red): blue ≈ 0 · red ≈ 1 · pale band = boundary   ● train ○ test ").into_owned())
             .border_style(theme::dim());
         let inner = block.inner(top);
         f.render_widget(block, top);
         let model = &self.model;
         let mut points: Vec<Point> = Vec::new();
         for (x, y) in self.test.x.iter().zip(&self.test.y) {
-            points.push(Point { x: x[0], y: x[1], symbol: '○', color: theme::CLASS_FG[*y] });
+            points.push(Point { x: x[0], y: x[1], symbol: '○', color: theme::class_fg(*y) });
         }
         for (x, y) in self.train.x.iter().zip(&self.train.y) {
-            points.push(Point { x: x[0], y: x[1], symbol: '●', color: theme::CLASS_FG[*y] });
+            points.push(Point { x: x[0], y: x[1], symbol: '●', color: theme::class_fg(*y) });
         }
         widgets::region_plot(f.buffer_mut(), inner, XR, YR, &|x, y| theme::prob_shade(model.predict_proba(&[x, y])), &points);
 
@@ -185,7 +185,7 @@ impl Lab for LogRegLab {
             "undefined (all weights 0)".into()
         };
         let info: Vec<Line> = vec![
-            note("P(red) = σ(w1·x + w2·y + b)"),
+            note(theme::localize("P(red) = σ(w1·x + w2·y + b)")),
             kv("epoch", format!("{}", self.epoch)),
             kv("w1, w2, b", format!("{w1:.3}, {w2:.3}, {b:.3}")),
             kv("boundary (z=0)", boundary),

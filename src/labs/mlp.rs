@@ -256,7 +256,7 @@ impl Lab for MlpLab {
             self.draw_patterns(f, top);
         } else {
             let block = Block::bordered()
-                .title(format!(" {} — P(red) learned by the network   ● train ○ test ", DATASETS[self.dataset()]))
+                .title(theme::localize(&format!(" {} — P(red) learned by the network   ● train ○ test ", DATASETS[self.dataset()])).into_owned())
                 .border_style(theme::dim());
             let inner = block.inner(top);
             f.render_widget(block, top);
@@ -264,10 +264,10 @@ impl Lab for MlpLab {
             let (xr, yr) = widgets::bounds_of(all, 0.25);
             let mut points: Vec<Point> = Vec::new();
             for (x, y) in self.test.x.iter().zip(&self.test.y) {
-                points.push(Point { x: x[0], y: x[1], symbol: '○', color: theme::CLASS_FG[*y] });
+                points.push(Point { x: x[0], y: x[1], symbol: '○', color: theme::class_fg(*y) });
             }
             for (x, y) in self.train.x.iter().zip(&self.train.y) {
-                points.push(Point { x: x[0], y: x[1], symbol: '●', color: theme::CLASS_FG[*y] });
+                points.push(Point { x: x[0], y: x[1], symbol: '●', color: theme::class_fg(*y) });
             }
             let net = &self.net;
             widgets::region_plot(f.buffer_mut(), inner, xr, yr, &|x, y| theme::prob_shade(net.prob_of(&[x, y], 1)), &points);

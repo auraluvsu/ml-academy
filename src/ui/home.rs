@@ -223,7 +223,7 @@ impl Home {
                     let score = format!("{done}/{total} missions");
                     let name = format!("Lab · {title}");
                     let pad = width.saturating_sub(name.chars().count() + score.len() + 7);
-                    let style = if done >= total && total > 0 { Style::new().fg(theme::GOOD) } else { Style::new().fg(Color::LightMagenta) };
+                    let style = if done >= total && total > 0 { Style::new().fg(theme::GOOD) } else { Style::new().fg(theme::LAB) };
                     ListItem::new(Line::from(vec![
                         Span::styled("  ⚗ ", style),
                         Span::styled(name, style),

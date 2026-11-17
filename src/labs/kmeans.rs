@@ -159,14 +159,14 @@ impl Lab for KMeansLab {
         let centroids = &self.km.centroids;
         let c = canvas(" points coloured by nearest centroid (✚) ".into(), xr, yr, |ctx| {
             for (i, pts) in clusters.iter().enumerate() {
-                ctx.draw(&Points { coords: pts, color: theme::CLASS_FG[i % 6] });
+                ctx.draw(&Points { coords: pts, color: theme::class_fg(i % 6) });
             }
             ctx.layer();
             for (i, cen) in centroids.iter().enumerate() {
                 ctx.print(
                     cen[0],
                     cen[1],
-                    Span::styled("✚", Style::new().fg(theme::CLASS_FG[i % 6]).bg(Color::Black).add_modifier(Modifier::BOLD)),
+                    Span::styled("✚", Style::new().fg(theme::class_fg(i % 6)).bg(Color::Black).add_modifier(Modifier::BOLD)),
                 );
             }
         });

@@ -159,7 +159,8 @@ impl Lab for OptimizerLab {
             let level = (l + 0.02).ln() * 1.6;
             let band = level.floor();
             let t = ((level + 5.0) / 12.0).clamp(0.0, 1.0);
-            let base = theme::blend((14, 22, 40), (70, 60, 110), t);
+            let (low, high) = theme::landscape_ramp();
+            let base = theme::blend(low, high, t);
             if (band as i64).rem_euclid(2) == 0 { base } else { theme::blend(base, (0, 0, 0), 0.25) }
         };
         let mut points: Vec<Point> = Vec::new();

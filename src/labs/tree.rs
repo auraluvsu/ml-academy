@@ -105,12 +105,12 @@ impl Lab for TreeLab {
         let tree = &self.tree;
         let mut points: Vec<Point> = Vec::new();
         for (x, y) in self.val.x.iter().zip(&self.val.y) {
-            points.push(Point { x: x[0], y: x[1], symbol: '○', color: theme::CLASS_FG[*y] });
+            points.push(Point { x: x[0], y: x[1], symbol: '○', color: theme::class_fg(*y) });
         }
         for (x, y) in self.train.x.iter().zip(&self.train.y) {
-            points.push(Point { x: x[0], y: x[1], symbol: '●', color: theme::CLASS_FG[*y] });
+            points.push(Point { x: x[0], y: x[1], symbol: '●', color: theme::class_fg(*y) });
         }
-        widgets::region_plot(f.buffer_mut(), inner, xr, yr, &|x, y| theme::CLASS_BG[tree.predict(&[x, y]) % 6], &points);
+        widgets::region_plot(f.buffer_mut(), inner, xr, yr, &|x, y| theme::class_bg(tree.predict(&[x, y])), &points);
 
         let (tr, va) = self.accuracies();
         let mut info: Vec<Line> = vec![

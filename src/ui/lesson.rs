@@ -72,7 +72,7 @@ impl LessonView {
         // Keep lines to a comfortable reading width on very wide terminals.
         let text_width = inner.width.min(100);
         if self.cache.as_ref().map(|(w, _)| *w) != Some(text_width) {
-            let mut lines = markdown::render(&lesson.body, text_width as usize);
+            let mut lines = markdown::render(&theme::localize(&lesson.body), text_width as usize);
             lines.push(Line::default());
             lines.push(Line::from(Span::styled(
                 format!("— End of lesson. Press p to practise ({} problems). —", lesson.problems.len()),
@@ -101,7 +101,7 @@ impl LessonView {
         for (i, id) in lab_ids.iter().enumerate() {
             let title = labs::info(id).map(|l| l.title).unwrap_or("?");
             lab_spans.push(Span::styled(format!("{} ", i + 1), Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD)));
-            lab_spans.push(Span::styled(format!("{title}   "), Style::new().fg(ratatui::style::Color::LightMagenta)));
+            lab_spans.push(Span::styled(format!("{title}   "), Style::new().fg(theme::LAB)));
         }
         if lab_ids.is_empty() {
             lab_spans.push(Span::styled("none for this chapter", theme::dim()));

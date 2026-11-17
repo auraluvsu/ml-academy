@@ -87,7 +87,7 @@ impl App {
         self.record_missions();
     }
 
-    fn apply(&mut self, action: Action) {
+    pub(crate) fn apply(&mut self, action: Action) {
         match action {
             Action::None => {}
             Action::Quit => self.quit = true,
@@ -160,7 +160,7 @@ impl App {
         let area = f.area();
         if area.width < 80 || area.height < 24 {
             let msg = format!(
-                "ML Academy needs a terminal of at least 80×24.\nThis one is {}×{}. Please enlarge the window.\n\n(Ctrl+C to quit)",
+                "ML Academy needs room for at least 80×24 characters.\nThis window fits {}×{}. Please enlarge it (or zoom out).\n\n(Ctrl+C to quit)",
                 area.width, area.height
             );
             f.render_widget(Paragraph::new(msg).wrap(Wrap { trim: true }).style(Style::new().fg(Color::Yellow)), area);
@@ -217,12 +217,15 @@ impl App {
                     format!(" {} — guide ", info.title),
                     format!(
                         "{}\n\n## Keys\n- ↑/↓ choose a control, ←/→ change it (Shift = bigger steps)\n- {}\n- Esc returns to the course. Missions are saved automatically.",
-                        info.guide,
+                        theme::localize(info.guide),
                         if info.keys.is_empty() { "this lab has no extra keys" } else { info.keys }
                     ),
                 )
             }
-            _ => (" ML Academy — help ".to_string(), HELP.to_string()),
+            _ => (
+                " ML Academy — help ".to_string(),
+                HELP.replace("~/.local/share/ml-academy/progress.json", &self.store.path.display().to_string()),
+            ),
         };
         let w = area.width.saturating_sub(8).min(92);
         let h = area.height.saturating_sub(4);
@@ -326,6 +329,38 @@ pub(crate) mod testkit {
             out.push('\n');
         }
         out
+    }
+
+    /// Open a screen (`lab:mlp`, `lesson:m1.c1.l1`, `practice:m1.c1.l1`, or
+    /// anything else for the course map) and replay a comma-separated key
+    /// script such as `enter,down*3,tick*40,hello`.
+    pub fn drive(app: &mut App, target: &str, keys: &str) {
+        match target.split_once(':') {
+            Some(("lab", id)) => app.apply(Action::OpenLab(id.into())),
+            Some(("lesson", id)) => app.apply(Action::OpenLesson(id.into())),
+            Some(("practice", id)) => app.apply(Action::OpenPractice(id.into())),
+            _ => {}
+        }
+        for k in keys.split(',').filter(|k| !k.is_empty()) {
+            let (name, times) = k.split_once('*').map(|(n, t)| (n, t.parse().unwrap_or(1))).unwrap_or((k, 1));
+            for _ in 0..times {
+                match name {
+                    "tick" => {
+                        app.tick();
+                    }
+                    "space" => app.on_key(key(KeyCode::Char(' '))),
+                    "enter" => app.on_key(key(KeyCode::Enter)),
+                    "tab" => app.on_key(key(KeyCode::Tab)),
+                    "up" => app.on_key(key(KeyCode::Up)),
+                    "down" => app.on_key(key(KeyCode::Down)),
+                    "left" => app.on_key(key(KeyCode::Left)),
+                    "right" => app.on_key(key(KeyCode::Right)),
+                    "f2" => app.on_key(key(KeyCode::F(2))),
+                    "pgdn" => app.on_key(key(KeyCode::PageDown)),
+                    text => type_text(app, text),
+                }
+            }
+        }
     }
 
     pub fn type_text(app: &mut App, text: &str) {
@@ -466,33 +501,7 @@ mod tests {
     #[ignore]
     fn dump_screen() {
         let mut app = app("dump");
-        let target = std::env::var("SCREEN").unwrap_or_else(|_| "home".into());
-        match target.split_once(':') {
-            Some(("lab", id)) => app.apply(Action::OpenLab(id.into())),
-            Some(("lesson", id)) => app.apply(Action::OpenLesson(id.into())),
-            Some(("practice", id)) => app.apply(Action::OpenPractice(id.into())),
-            _ => {}
-        }
-        for k in std::env::var("KEYS").unwrap_or_default().split(',').filter(|k| !k.is_empty()) {
-            let (name, times) = k.split_once('*').map(|(n, t)| (n, t.parse().unwrap_or(1))).unwrap_or((k, 1));
-            for _ in 0..times {
-                match name {
-                    "tick" => {
-                        app.tick();
-                    }
-                    "space" => app.on_key(key(KeyCode::Char(' '))),
-                    "enter" => app.on_key(key(KeyCode::Enter)),
-                    "tab" => app.on_key(key(KeyCode::Tab)),
-                    "up" => app.on_key(key(KeyCode::Up)),
-                    "down" => app.on_key(key(KeyCode::Down)),
-                    "left" => app.on_key(key(KeyCode::Left)),
-                    "right" => app.on_key(key(KeyCode::Right)),
-                    "f2" => app.on_key(key(KeyCode::F(2))),
-                    "pgdn" => app.on_key(key(KeyCode::PageDown)),
-                    text => type_text(&mut app, text),
-                }
-            }
-        }
+        drive(&mut app, &std::env::var("SCREEN").unwrap_or_default(), &std::env::var("KEYS").unwrap_or_default());
         let size = std::env::var("SIZE").unwrap_or_else(|_| "120x36".into());
         let (w, h) = size.split_once('x').map(|(w, h)| (w.parse().unwrap(), h.parse().unwrap())).unwrap();
         println!("{}", screen(&mut app, w, h));
