@@ -7,6 +7,7 @@
 //! ...lesson text in lightweight markdown...
 //! %% PROBLEMS
 //! Q: Question text (may continue on following lines)
+//! I: stable-id            (optional; defaults to a hash of the question)
 //! O: an option            (multiple-choice only, one line each)
 //! P: prompt for a step    (optional; starts a new step)
 //! A: num 5/8 ~0.01        (answer for the current step)
@@ -21,6 +22,7 @@ use crate::engine::answer::Answer;
 
 #[derive(Default)]
 struct ProblemBuilder {
+    id: Option<String>,
     question: String,
     options: Vec<String>,
     parts: Vec<PartBuilder>,
@@ -55,7 +57,15 @@ impl ProblemBuilder {
         if parts.is_empty() {
             return Err(format!("problem '{}' has no A: line", self.question));
         }
+        let id = match self.id {
+            Some(id) => id,
+            None => {
+                let prompts = parts.iter().map(|p| p.prompt.as_str());
+                content_hash(std::iter::once(self.question.as_str()).chain(prompts))
+            }
+        };
         Ok(Problem {
+            id,
             question: self.question,
             options: self.options,
             parts,
@@ -65,10 +75,25 @@ impl ProblemBuilder {
     }
 }
 
+/// A short, stable hash (64-bit FNV-1a, as 12 hex digits) of some text, with
+/// whitespace runs collapsed so re-wrapping a question keeps its id.
+fn content_hash<'a>(texts: impl Iterator<Item = &'a str>) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for text in texts {
+        for word in text.split_whitespace().chain(std::iter::once("\u{1f}")) {
+            for byte in word.bytes().chain(std::iter::once(b' ')) {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+    }
+    format!("{:012x}", hash >> 16)
+}
+
 fn field_of(line: &str) -> Option<(char, &str)> {
     let mut chars = line.chars();
     let tag = chars.next()?;
-    if !"QOPAVNHS".contains(tag) || chars.next() != Some(':') {
+    if !"QIOPAVNHS".contains(tag) || chars.next() != Some(':') {
         return None;
     }
     let rest = &line[2..];
@@ -101,6 +126,15 @@ fn parse_problems(lines: &[&str]) -> Result<Vec<Problem>, String> {
             Some((tag, text)) => {
                 let p = current.as_mut().ok_or_else(|| format!("'{line}' appears before any Q: line"))?;
                 match tag {
+                    'I' => {
+                        let valid = !text.is_empty()
+                            && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+                        if !valid {
+                            return Err(format!("I: '{text}' in '{}' must be letters, digits, '-' or '_'", p.question));
+                        }
+                        p.id = Some(text.to_string());
+                        last = Field::Other;
+                    }
                     'O' => {
                         p.options.push(text.to_string());
                         last = Field::Option;
@@ -181,6 +215,12 @@ fn parse_problems(lines: &[&str]) -> Result<Vec<Problem>, String> {
     // trim trailing blank solution lines
     for p in &mut problems {
         p.solution = p.solution.trim_end().to_string();
+    }
+    let mut seen = std::collections::HashSet::new();
+    for p in &problems {
+        if !seen.insert(p.id.as_str()) {
+            return Err(format!("two problems share the id '{}' ('{}'); give one an I: line", p.id, p.question));
+        }
     }
     Ok(problems)
 }
@@ -323,5 +363,28 @@ S: s
         assert!(parse_chapter("%% CHAPTER: c\n%% LESSON: x\n%% PROBLEMS\nA: num 1\n", 1, 1).is_err()); // A before Q
         assert!(parse_chapter("%% CHAPTER: c\n%% LESSON: x\n%% PROBLEMS\nQ: q\nA: num 1+\n", 1, 1).is_err());
         assert!(parse_chapter("%% CHAPTER: c\n%% BOGUS\n", 1, 1).is_err());
+        assert!(parse_chapter("%% CHAPTER: c\n%% LESSON: x\n%% PROBLEMS\nQ: q\nI: bad id\nA: num 1\n", 1, 1).is_err());
+    }
+
+    #[test]
+    fn problem_ids_are_stable_and_unique() {
+        let ch = parse_chapter(SAMPLE, 1, 1).unwrap();
+        let ids: Vec<&str> = ch.lessons[0].problems.iter().map(|p| p.id.as_str()).collect();
+        assert!(ids.iter().all(|id| id.len() == 12 && id.chars().all(|c| c.is_ascii_hexdigit())), "{ids:?}");
+        // ids depend on the text, not on the position or on re-wrapping
+        let reordered = SAMPLE.replacen("Q: Pick one\nO: first\nO: second\nA: mc B\nS: because\n\n", "", 1).replacen(
+            "Q: Expand",
+            "Q: Pick   one\nO: first\nO: second\nA: mc B\nS: because\n\nQ: Expand",
+            1,
+        );
+        let again = parse_chapter(&reordered, 1, 1).unwrap();
+        let moved: Vec<&str> = again.lessons[0].problems.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(moved, vec![ids[0], ids[2], ids[1], ids[3]]);
+
+        // an explicit I: wins, and duplicates are rejected
+        let explicit = "%% CHAPTER: c\n%% LESSON: x\n%% PROBLEMS\nQ: q\nI: first-q\nA: num 1\nQ: q\nA: num 2\n";
+        assert_eq!(parse_chapter(explicit, 1, 1).unwrap().lessons[0].problems[0].id, "first-q");
+        let duplicate = "%% CHAPTER: c\n%% LESSON: x\n%% PROBLEMS\nQ: q\nA: num 1\nQ: q\nA: num 2\n";
+        assert!(parse_chapter(duplicate, 1, 1).unwrap_err().contains("share the id"));
     }
 }

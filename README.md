@@ -134,6 +134,7 @@ Each chapter file uses a small line-based format:
 ...markdown-style text: #, ##, lists, > callouts, ``` blocks, **bold**, `code`...
 %% PROBLEMS
 Q: Question text
+I: stable-id                       (optional: progress key; defaults to a hash of the question)
 O: an option                       (multiple choice only)
 P: prompt for one step             (optional; repeat P:/A: for multi-step problems)
 A: num 5/8 ~0.01                   (answer: num | mc | text | alg | ineq | list)
