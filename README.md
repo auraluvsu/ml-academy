@@ -42,7 +42,9 @@ ml-academy --reset-progress   # delete saved progress (a .bak copy is kept)
 ```
 
 Progress is saved to `~/.local/share/ml-academy/progress.json`
-(`ML_ACADEMY_DATA_DIR` overrides the directory).
+(`ML_ACADEMY_DATA_DIR` overrides the directory). Each save merges in
+whatever is already on disk, so the terminal and window apps can be open at
+the same time without losing each other's progress.
 
 ## Windows application
 
