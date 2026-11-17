@@ -6,6 +6,8 @@ pub mod home;
 pub mod lesson;
 pub mod markdown;
 pub mod practice;
+#[cfg(test)]
+mod snapshots;
 pub mod stats;
 pub mod theme;
 pub mod widgets;

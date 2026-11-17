@@ -1,0 +1,36 @@
+
+ ML ACADEMY   from GCSE maths to neural networks, built from scratch
+ Read, practise, experiment.   / search · g glossary · m bookmarks · s stats
+┌ Modules ─────────────────────────────────┐┌ Module 1 · Foundation GCSE Maths Bridge ─────────────────────────────────┐
+│ 1 Foundation GCSE Maths Bridge     0%    ││Number, algebra, straight-line graphs, probability and averages — the     │
+│ 2 Higher GCSE & A-Level Core Mat   0%    ││bedrock everything else stands on.                                        │
+│ 3 Linear Algebra from Scratch      0%    ││                                                                          │
+│ 4 Classical Machine Learning       0%    ││─ 1.1  Number: fractions, ratios, percentages and standard form           │
+│ 5 Deep Learning & Neural Network   0%    ││  ○ 1.1.1 Number sense and fractions                                0/7   │
+│ 6 Capstone Model Builder           0%    ││  ○ 1.1.2 Ratios and percentages                                    0/7   │
+│                                          ││  ○ 1.1.3 Standard form and powers of ten                           0/7   │
+│                                          ││─ 1.2  Algebra: manipulation, equations and inequalities                  │
+│                                          ││  ○ 1.2.1 Algebraic manipulation                                    0/7   │
+│                                          ││  ○ 1.2.2 Linear equations and rearranging formulae                 0/7   │
+│                                          ││  ○ 1.2.3 Inequalities                                              0/9   │
+│                                          ││─ 1.3  Coordinate geometry: straight lines, gradients and graphs          │
+│                                          ││  ○ 1.3.1 Coordinates and plotting y = mx + c                       0/7   │
+│                                          ││  ○ 1.3.2 Gradients, intercepts and interpreting graphs             0/7   │
+│                                          ││  ⚗ Lab · Graph Explorer                                   0/3 missions   │
+│                                          ││─ 1.4  Probability, averages and reading data                             │
+│                                          ││  ○ 1.4.1 Basic probability                                         0/7   │
+│                                          ││  ○ 1.4.2 Averages, range and data distributions                    0/7   │
+│                                          ││                                                                          │
+│                                          ││                                                                          │
+│                                          ││                                                                          │
+│                                          ││                                                                          │
+│                                          ││                                                                          │
+│                                          ││                                                                          │
+│                                          ││──────────────────────────────────────────────────────────────────────────│
+│                                          ││Not started · 7 practice problems with hints and worked solutions         │
+│                                          ││                                                                          │
+└──────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────┘
+┌ Overall progress ────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                    Lessons 0/50 · Problems 0/371 · Missions 0/36                                     │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ ↑↓ move · → open · ← back · 1-6 module · x export · i import · ? help · q quit

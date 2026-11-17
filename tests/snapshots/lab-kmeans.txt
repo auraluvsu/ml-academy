@@ -1,0 +1,36 @@
+ ⚗ k-Means Clustering Lab   Step through assign-and-update and watch centroids find the clusters.
+┌ points marked by nearest centroid (✚) ───────────────────────────────────┐┌ Controls  ↑↓ select · ←→ change ─────────┐
+│                                                                          ││▸ k  (clusters to find)              ◂ 3 ▸│
+│                                                                          ││  true number of blobs                 3  │
+│                                                                          ││  blob spread                        0.7  │
+│                                                                          │└──────────────────────────────────────────┘
+│                                                                          │┌ Readout ─────────────────────────────────┐
+│                                                                          ││iterations      0                         │
+│                                          ▲ ✚                             ││inertia         1023.1                    │
+│                                                                          ││status          next: UPDATE centroids to │
+│                                                  ▲                       ││cluster means                             │
+│                 ▲▲    ▲ ▲             ▲          ▲                       ││                                          │
+│              ▲    ▲ ▲   ▲ ▲                 ▲▲▲                          ││Elbow table (best inertia per k):         │
+│                     ▲▲                    ▲▲▲▲▲▲▲ ▲ ▲                    ││ k=1  1034.8 ████████████████             │
+│              ■   ▲ ■▲■■ ■ ▲ ▲              ▲   ▲▲▲▲▲                     ││ k=2   554.3 █████████                    │
+│                     ■  ■   ■                ▲  ▲                         ││▸k=3   109.4 ██                           │
+│                    ■  ■                                                  ││ k=4    92.3 █                            │
+│                                             ■       ■                    ││ k=5    79.3 █                            │
+│                         ■                                                ││ k=6    73.3 █                            │
+│                                                                          ││Look for the bend: extra clusters stop    │
+│                                                                          ││helping much.                             │
+│                                       ■                                  ││                                          │
+│                              ■  ■                                        ││                                          │
+│                                 ■■  ■ ✚                                  ││                                          │
+│                             ●  ●■  ■■                                    ││                                          │
+│                               ● ●  ●●●●●●●                               ││                                          │
+│                        ●             ✚                                   ││                                          │
+│                                 ●      ●●                                ││                                          │
+│                                                                          │└──────────────────────────────────────────┘
+│                                                                          │┌ Missions ────────────────────────────────┐
+│                                                                          ││☐ Run to convergence with k = the true    │
+│                                        ●                                 ││number of blobs                           │
+│                                                                          ││☐ Converge with three different values of │
+│                                                                          ││k                                         │
+└──────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────┘
+ Esc back · ? guide · s step · space run/pause · r re-seed centroids · n new data

@@ -1,0 +1,36 @@
+ ⚗ Vector Lab   Add, scale and compare 2-D vectors; see dot products, norms and angles update live.
+┌ vectors from the origin ─────────────────────────────────────────────────┐┌ Controls  ↑↓ select · ←→ change ─────────┐
+│                                    8⡇                                    ││▸ a: x component                   ◂ 3.0 ▸│
+│                                     ⡇                                    ││  a: y component                     1.0  │
+│                                     ⡇                                    ││  b: x component                     1.0  │
+│                                    6⡇                                    ││  b: y component                     2.0  │
+│                                     ⡇                                    ││  k  (scalar for k·a)               1.50  │
+│                                     ⡇                                    │└──────────────────────────────────────────┘
+│                                     ⡇                                    │┌ Readout ─────────────────────────────────┐
+│                                    4⡇                                    ││a               (3, 1)                    │
+│                                     ⡇                                    ││b               (1, 2)                    │
+│                                     ⡇              a+b                   ││a + b           (4, 3)                    │
+│                                     ⡇         ⢀⣀⠤⢀⠭⠟                     ││k·a             (4.50, 1.50)              │
+│                                    2⡇  b⢀⣀⠤⠔⠒⠉⠁⡠⠒⠁⡜                      ││                                          │
+│                                     ⡇ ⠐⣾⠁   ⢀⠔⠊  ⡜  ⣀k·a                 ││‖a‖₂ (length)   √(3² + 1²) = 3.162        │
+│                                     ⡇ ⡜  ⢀⡠⠊⠁ ⣀a⢀⣀⠤⠔⠲⠋                   ││‖a‖₁ (taxicab)  |3| + |1| = 4             │
+│                                     ⡇⡰⠁⣀⠔⠁⢀⣀⠤⠔⠲⠋⠁                        ││‖b‖₂            2.236                     │
+│                -5                   ⡰⣁⡠⠤⠒⠊⠁            5                 ││                                          │
+│⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉││a·b = ax·bx + ay·by                       │
+│                                     ⡇                                    ││a·b             3×1 + 1×2 = 5             │
+│                                     ⡇                                    ││cos θ           0.707  (a·b / ‖a‖‖b‖)     │
+│                                    -2                                    ││angle θ         45.0°                     │
+│                                     ⡇                                    ││relationship    pointing a similar way    │
+│                                     ⡇                                    ││                                          │
+│                                     ⡇                                    ││                                          │
+│                                    -4                                    ││                                          │
+│                                     ⡇                                    │└──────────────────────────────────────────┘
+│                                     ⡇                                    │┌ Missions ────────────────────────────────┐
+│                                     ⡇                                    ││☐ Make a and b orthogonal (dot product 0) │
+│                                    -6                                    ││☐ Make cosine similarity exactly −1       │
+│                                     ⡇                                    ││☐ Give a length 5 without lying on an axis│
+│                                     ⡇                                    ││                                          │
+│                                     ⡇                                    ││                                          │
+│                                    -8                                    ││                                          │
+└──────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────┘
+ Esc back · ? guide

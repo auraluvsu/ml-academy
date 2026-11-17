@@ -2,7 +2,6 @@
 
 use ratatui::style::{Color, Modifier, Style};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU8, Ordering};
 
 pub const ACCENT: Color = Color::Cyan;
 /// Headings use the bright variant so a front-end can theme "heading"
@@ -27,14 +26,18 @@ pub enum Skin {
     Jade,
 }
 
-static SKIN: AtomicU8 = AtomicU8::new(0);
+thread_local! {
+    // Per thread: each front-end sets it on the one thread that draws, and
+    // tests in parallel threads can each use a different skin.
+    static SKIN: std::cell::Cell<Skin> = const { std::cell::Cell::new(Skin::Classic) };
+}
 
 pub fn set_skin(skin: Skin) {
-    SKIN.store(skin as u8, Ordering::Relaxed);
+    SKIN.with(|s| s.set(skin));
 }
 
 pub fn skin() -> Skin {
-    if SKIN.load(Ordering::Relaxed) == 1 { Skin::Jade } else { Skin::Classic }
+    SKIN.with(|s| s.get())
 }
 
 /// Class colours for scatter points (classic skin), from the Okabe–Ito

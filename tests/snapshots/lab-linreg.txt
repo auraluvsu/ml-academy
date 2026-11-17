@@ -1,0 +1,36 @@
+ ⚗ Capstone 1 · Linear Regressor   Fit house prices with gradient descent — by hand first, then let the machine do it.
+┌ price (£100k) against floor area (100 m²) ───────────────────────────────┐┌ Controls  ↑↓ select · ←→ change ─────────┐
+│5  │                                                                      ││▸ learning rate                    ◂ 0.1 ▸│
+│   │                                                                      ││  batch size                  full batch  │
+│   │                                                                      ││  training speed          1 epoch / tick  │
+│   │                                                          ⠐        ⢀⣀⠤││  noise in the data                 0.25  │
+│   │                                                        ⢀ ⢀⢀⢀⠔⡠⠤⠒⠊⠉⠁  ││  number of houses                    60  │
+│   │                                                      ⣀⡠⠤⠔⠄⠉⠈         ││  w  (weight, by hand)              0.00  │
+│   │                                           ⠄   ⠐⣀⠤⠁⠂⠊⠂⠂ ⠠⠁            ││  b  (bias, by hand)                0.00  │
+│   │                                ⠐     ⠐⠄⡁⣀⠂⠠⠈⡀⠉⠁   ⠐                  │└──────────────────────────────────────────┘
+│2.5│                           ⢀    ⠠⢘⣀⣀⠤⠔⢐⠉⠁⠠                            │┌ Readout ─────────────────────────────────┐
+│   │                       ⢀⠄  ⢀⣀⡀⢀⠒⠠⠉⠁                                   ││price = w × area + b                      │
+│   │                     ⣀⡠⠂⠒⠒⠄⠁  ⠁                                       ││epoch           0                         │
+│   │              ⢀⣀⠤⠔⠐⡀⠄  ⠐⠐   ⠄                                         ││w, b            0.0000, 0.0000            │
+│   │       ⢀⣀⡠⠤⠒⠁⠉⠁⢀                                                      ││in plain terms  £0k + £0.00k per m²       │
+│   │ ⣀⡠⠤⠔⠒⠉⠁                                                              ││train MSE       6.28950                   │
+│   │⠉                                                                     ││test MSE        7.69645                   │
+│0  │⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀││R² (train)      -11.484                   │
+│   └──────────────────────────────────────────────────────────────────────││∂MSE/∂w         -6.3961                   │
+│   0                                 1.1                               2.2││∂MSE/∂b         -4.8107                   │
+└──────────────────────────────────────────────────────────────────────────┘│                                          │
+┌ MSE per epoch (cyan train · yellow test) ────────────────────────────────┐│Exact least-squares answer:               │
+│8.08│⠄                                                                    ││w*, b*          1.5177, 0.5810            │
+│    │                                                                     ││best MSE        0.03824                   │
+│    │⠂                                                                    ││status          paused                    │
+│    │                                                                     ││                                          │
+│    │                                                                     │└──────────────────────────────────────────┘
+│4.04│                                                                     │┌ Missions ────────────────────────────────┐
+│    │                                                                     ││☐ Train until MSE is within 1% of the best│
+│    │                                                                     ││possible                                  │
+│    │                                                                     ││☐ After a reset, fit by hand (w, b only)  │
+│0.00│                                                                     ││to within 10% of best                     │
+│    └─────────────────────────────────────────────────────────────────────││☐ Raise the learning rate until training  │
+│    0                                                                    1││blows up                                  │
+└──────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────┘
+ Esc back · ? guide · space train/pause · s one epoch · r reset model · n new data

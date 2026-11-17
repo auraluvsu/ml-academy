@@ -1,0 +1,36 @@
+
+ ML ACADEMY   from GCSE maths to neural networks, built from scratch
+ Read, practise, experiment.   / search · g glossary · m bookmarks · s stats
+┌ Modules ─────────────────────────────────┐┌ Module 3 · Linear Algebra from Scratch ──────────────────────────────────┐
+│ 1 Foundation GCSE Maths Bridge     0%    ││Vectors, dot products, matrices, transformations and eigenvectors — the   │
+│ 2 Higher GCSE & A-Level Core Mat   0%    ││language data is written in.                                              │
+│ 3 Linear Algebra from Scratch      0%    ││                                                                          │
+│ 4 Classical Machine Learning       0%    ││─ 3.1  Scalars, vectors and their geometry                                │
+│ 5 Deep Learning & Neural Network   0%    ││  ○ 3.1.1 Scalars, vectors, addition and scalar multiplication      0/7   │
+│ 6 Capstone Model Builder           0%    ││  ○ 3.1.2 Geometric intuition: arrows, directions and linear combin 0/8   │
+│                                          ││  ⚗ Lab · Vector Lab                                       0/3 missions   │
+│                                          ││─ 3.2  Dot products, norms and similarity                                 │
+│                                          ││  ○ 3.2.1 The dot product and vector norms                          0/8   │
+│                                          ││  ○ 3.2.2 Cosine similarity and orthogonality                       0/8   │
+│                                          ││  ⚗ Lab · Vector Lab                                       0/3 missions   │
+│                                          ││─ 3.3  Matrices: multiplication, determinants and inverses                │
+│                                          ││  ○ 3.3.1 Matrices, multiplication, transposes and the identity     0/7   │
+│                                          ││  ○ 3.3.2 Determinants and inverses                                 0/8   │
+│                                          ││  ⚗ Lab · Matrix Transformation Lab                        0/3 missions   │
+│                                          ││─ 3.4  Transformations, eigenvalues and eigenvectors                      │
+│                                          ││  ○ 3.4.1 Matrices as transformations                               0/8   │
+│                                          ││  ○ 3.4.2 Eigenvalues, eigenvectors and dimensionality reduction    0/8   │
+│                                          ││  ⚗ Lab · Matrix Transformation Lab                        0/3 missions   │
+│                                          ││                                                                          │
+│                                          ││                                                                          │
+│                                          ││                                                                          │
+│                                          ││                                                                          │
+│                                          ││                                                                          │
+│                                          ││──────────────────────────────────────────────────────────────────────────│
+│                                          ││Not started · 7 practice problems with hints and worked solutions         │
+│                                          ││                                                                          │
+└──────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────┘
+┌ Overall progress ────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                                    Lessons 0/50 · Problems 0/371 · Missions 0/36                                     │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ ↑↓ move · → open · ← back · 1-6 module · x export · i import · ? help · q quit

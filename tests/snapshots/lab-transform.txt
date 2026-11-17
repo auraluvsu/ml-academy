@@ -1,0 +1,36 @@
+ ⚗ Matrix Transformation Lab   Bend the plane with a 2×2 matrix; watch determinants and eigenvectors emerge.
+┌ grey = before · yellow = after ──────────────────────────────────────────┐┌ Controls  ↑↓ select · ←→ change ─────────┐
+│                                    4⡇                                    ││▸ a  (top-left)                   ◂ 1.00 ▸│
+│                                     ⡇                                    ││  b  (top-right)                    0.00  │
+│                                     ⡇                                    ││  c  (bottom-left)                  0.00  │
+│                                    3⡇                                    ││  d  (bottom-right)                 1.00  │
+│                                     ⡇                                    │└──────────────────────────────────────────┘
+│                                     ⡇                                    │┌ Readout ─────────────────────────────────┐
+│                                     ⡇                                    ││M = [  1.00  0.00 ]                       │
+│                                    2⡇                                    ││    [  0.00  1.00 ]                       │
+│                                     ⡇                                    ││i = (1,0) →     (1, 0)                    │
+│                                     ⡇                                    ││j = (0,1) →     (0, 1)                    │
+│                                     ⡇                                    ││det = ad − bc   1.000                     │
+│                                    j⡇                                    ││meaning         area ×1.00                │
+│                                    ⠔⡯⢹⠛⠛⠛⠛⠉⢹                             ││inverse         [  1.00 -0.00 ]           │
+│                                     ⡇⢸⣀⣀⣀  ⢸                             ││                [ -0.00  1.00 ]           │
+│                                     ⡇⢸     ⢸                             ││eigenvalue λ₁   1.000  along (1.00, 0.00) │
+│    -4              -2               ⡇⠸    ⠠i       2               4     ││eigenvalue λ₂   1.000  along (0.00, 1.00) │
+│⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠙⠋⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉││check           λ₁·λ₂ = 1.00 = det        │
+│                                     ⡇                                    ││preset (p)      identity (do nothing)     │
+│                                     ⡇                                    ││                                          │
+│                                    -1                                    ││                                          │
+│                                     ⡇                                    ││                                          │
+│                                     ⡇                                    ││                                          │
+│                                     ⡇                                    ││                                          │
+│                                    -2                                    ││                                          │
+│                                     ⡇                                    │└──────────────────────────────────────────┘
+│                                     ⡇                                    │┌ Missions ────────────────────────────────┐
+│                                     ⡇                                    ││☐ Squash the plane flat: a non-zero matrix│
+│                                    -3                                    ││with det = 0                              │
+│                                     ⡇                                    ││☐ Find a matrix with no real eigenvectors │
+│                                     ⡇                                    ││☐ Get eigenvalues 3 and 1 with b or c     │
+│                                     ⡇                                    ││non-zero                                  │
+│                                    -4                                    ││                                          │
+└──────────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────┘
+ Esc back · ? guide · p next preset
