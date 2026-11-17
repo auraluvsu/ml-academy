@@ -16,6 +16,10 @@ pub struct Part {
 
 #[derive(Debug, Clone)]
 pub struct Problem {
+    /// Stable identifier, unique within the lesson and used as the progress
+    /// key: the `I:` field if given, otherwise a hash of the question text
+    /// and step prompts. Reordering problems does not change it.
+    pub id: String,
     pub question: String,
     /// Multiple-choice options (empty for other kinds).
     pub options: Vec<String>,

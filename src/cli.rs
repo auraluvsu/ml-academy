@@ -112,15 +112,16 @@ fn outline(out: &mut dyn Write) -> std::io::Result<()> {
 
 fn show_progress(out: &mut dyn Write) -> std::io::Result<()> {
     let course = load_course()?;
-    let store = Store::load(progress::default_path());
+    let mut store = Store::load(progress::default_path());
+    store.upgrade(&course);
     writeln!(out, "Progress file: {}", store.path.display())?;
     if let Some(e) = &store.last_error {
         writeln!(out, "warning: {e}")?;
     }
     for m in &course.modules {
         let lessons: Vec<_> = m.chapters.iter().flat_map(|c| &c.lessons).collect();
-        let complete = lessons.iter().filter(|l| store.lesson_complete(&l.id, l.problems.len())).count();
-        let solved: usize = lessons.iter().map(|l| store.lesson(&l.id).map(|p| p.solved.len()).unwrap_or(0)).sum();
+        let complete = lessons.iter().filter(|l| store.lesson_complete(l)).count();
+        let solved: usize = lessons.iter().map(|l| store.solved_in(l)).sum();
         let problems: usize = lessons.iter().map(|l| l.problems.len()).sum();
         writeln!(
             out,

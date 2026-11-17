@@ -42,9 +42,11 @@ ml-academy --reset-progress   # delete saved progress (a timestamped .bak copy i
 ```
 
 Progress is saved to `~/.local/share/ml-academy/progress.json`
-(`ML_ACADEMY_DATA_DIR` overrides the directory). Resetting, or finding the file
-unreadable, first copies it to `progress.json.<unix-time>.bak` beside it; the
-newest five backups are kept.
+(`ML_ACADEMY_DATA_DIR` overrides the directory). Each save merges in
+whatever is already on disk, so the terminal and window apps can be open at
+the same time without losing each other's progress. Resetting, or finding the
+file unreadable, first copies it to `progress.json.<unix-time>.bak` beside it;
+the newest five backups are kept.
 
 ## Windows application
 
@@ -136,6 +138,7 @@ Each chapter file uses a small line-based format:
 ...markdown-style text: #, ##, lists, > callouts, ``` blocks, **bold**, `code`...
 %% PROBLEMS
 Q: Question text
+I: stable-id                       (optional: progress key; defaults to a hash of the question)
 O: an option                       (multiple choice only)
 P: prompt for one step             (optional; repeat P:/A: for multi-step problems)
 A: num 5/8 ~0.01                   (answer: num | mc | text | alg | ineq | list)
