@@ -39,7 +39,14 @@ ml-academy --outline          # print the whole curriculum
 ml-academy --progress         # summarise saved progress
 ml-academy --selftest         # recompute every checked answer and train the three capstone models
 ml-academy --reset-progress   # delete saved progress (a timestamped .bak copy is kept)
+ml-academy --export-progress FILE   # copy your progress to FILE
+ml-academy --import-progress FILE   # merge FILE into your progress (nothing is lost)
 ```
+
+To move progress to another computer, or between the terminal and window
+apps, press `x` on the course map to export it to `ml-academy-progress.json`
+in your home folder (Documents on Windows), copy that file across, and press
+`i` there to merge it in.
 
 Progress is saved to `~/.local/share/ml-academy/progress.json`
 (`ML_ACADEMY_DATA_DIR` overrides the directory). Each save merges in

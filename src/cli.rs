@@ -13,6 +13,7 @@ use crate::ml::mlp::{Activation, Mlp, OutputKind, TrainConfig};
 use crate::ml::optim::OptKind;
 use crate::progress::{self, Store};
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 pub const USAGE: &str = "\
@@ -25,6 +26,10 @@ USAGE:
     ml-academy --selftest      train the three capstone models headlessly and check the content
     ml-academy --reset-progress
                                delete saved progress (asks nothing; a backup is kept)
+    ml-academy --export-progress <file>
+                               copy your progress to a file, e.g. to move it to another computer
+    ml-academy --import-progress <file>
+                               merge progress from such a file into yours (nothing is lost)
     ml-academy --help          show this message
     ml-academy --version       show the version
 
@@ -41,6 +46,8 @@ pub enum Command {
     Progress,
     SelfTest,
     Reset,
+    Export(PathBuf),
+    Import(PathBuf),
 }
 
 pub fn parse(args: &[String]) -> Result<Command, String> {
@@ -53,9 +60,12 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "--progress" => Ok(Command::Progress),
             "--selftest" => Ok(Command::SelfTest),
             "--reset-progress" => Ok(Command::Reset),
+            "--export-progress" | "--import-progress" => Err(format!("{one} needs a file name")),
             other => Err(format!("unknown argument '{other}'")),
         },
-        _ => Err("expected at most one argument".into()),
+        [flag, file] if flag == "--export-progress" => Ok(Command::Export(PathBuf::from(file))),
+        [flag, file] if flag == "--import-progress" => Ok(Command::Import(PathBuf::from(file))),
+        _ => Err("expected one option (two for --export-progress and --import-progress)".into()),
     }
 }
 
@@ -68,6 +78,8 @@ pub fn execute(command: Command, out: &mut dyn Write) -> ExitCode {
         Command::Progress => show_progress(out).map(|_| true),
         Command::SelfTest => selftest(out),
         Command::Reset => reset(out).map(|_| true),
+        Command::Export(file) => export(out, &progress::default_path(), &file),
+        Command::Import(file) => import(out, &progress::default_path(), &file),
     };
     match result {
         Ok(true) => ExitCode::SUCCESS,
@@ -145,6 +157,24 @@ fn reset(out: &mut dyn Write) -> std::io::Result<()> {
         writeln!(out, "Progress reset. A backup was kept at {}", backup.display())
     } else {
         writeln!(out, "No saved progress at {} — nothing to reset.", path.display())
+    }
+}
+
+fn export(out: &mut dyn Write, store_path: &Path, file: &Path) -> std::io::Result<bool> {
+    let mut store = Store::load(store_path.to_path_buf());
+    match store.export_to(file) {
+        Ok(()) => writeln!(out, "Progress exported to {}", file.display()).map(|_| true),
+        Err(e) => writeln!(out, "Export failed: {e}").map(|_| false),
+    }
+}
+
+fn import(out: &mut dyn Write, store_path: &Path, file: &Path) -> std::io::Result<bool> {
+    let course = load_course()?;
+    let mut store = Store::load(store_path.to_path_buf());
+    store.upgrade(&course);
+    match store.import_from(file, &course) {
+        Ok(summary) => writeln!(out, "Imported {}: {summary}.", file.display()).map(|_| true),
+        Err(e) => writeln!(out, "Import failed: {e}").map(|_| false),
     }
 }
 
@@ -320,6 +350,32 @@ mod tests {
         assert_eq!(parse(&args(&["--selftest"])), Ok(Command::SelfTest));
         assert!(parse(&args(&["--bogus"])).is_err());
         assert!(parse(&args(&["--help", "--version"])).is_err());
+        assert_eq!(parse(&args(&["--export-progress", "p.json"])), Ok(Command::Export("p.json".into())));
+        assert_eq!(parse(&args(&["--import-progress", "p.json"])), Ok(Command::Import("p.json".into())));
+        assert!(parse(&args(&["--import-progress"])).unwrap_err().contains("needs a file name"));
+        assert!(parse(&args(&["--outline", "p.json"])).is_err());
+    }
+
+    #[test]
+    fn export_and_import_commands() {
+        let dir = std::env::temp_dir().join(format!("ml-academy-cli-transfer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let course = Course::load().unwrap();
+        let lesson = course.lessons().next().unwrap();
+        let mut a = Store::load(dir.join("a").join("progress.json"));
+        a.mark_solved(&lesson.id, &lesson.problems[0].id, 5);
+
+        let file = dir.join("moved.json");
+        let mut out = Vec::new();
+        assert!(export(&mut out, &a.path, &file).unwrap());
+        let b_path = dir.join("b").join("progress.json");
+        assert!(import(&mut out, &b_path, &file).unwrap());
+        assert!(!import(&mut out, &b_path, &dir.join("missing.json")).unwrap());
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("Progress exported to") && text.contains("1 newly solved problem(s)"), "{text}");
+        assert!(text.contains("Import failed: could not read"), "{text}");
+        assert!(Store::load(b_path).is_solved(&lesson.id, &lesson.problems[0].id));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
