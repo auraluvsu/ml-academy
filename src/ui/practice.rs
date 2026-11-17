@@ -117,6 +117,8 @@ impl PracticeView {
             }
             Verdict::Incorrect(nudge) => {
                 self.wrong_attempts += 1;
+                // start the next attempt from an empty box
+                self.input.clear();
                 let mut msg = String::from("✘ Not quite.");
                 if let Some(n) = nudge {
                     msg.push_str(&format!(" Hint: {n}."));
