@@ -2,13 +2,18 @@
 name = "ml-academy"
 version = "1.0.0"
 edition = "2024"
-description = "A self-paced terminal course: from GCSE maths to neural networks built from scratch"
+description = "A self-paced course: from GCSE maths to neural networks built from scratch"
 license = "MIT"
+default-run = "ml-academy"
 
 [dependencies]
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[[bin]]
+name = "ml-academy"
+path = "src/main.rs"
 
 [profile.release]
 opt-level = 3

@@ -2,14 +2,7 @@
 //! networks, with every lesson, problem, dataset and model embedded in one
 //! native binary.
 
-mod cli;
-mod curriculum;
-mod engine;
-mod labs;
-mod ml;
-mod progress;
-mod ui;
-
+use ml_academy::{cli, curriculum, progress, ui};
 use std::io::IsTerminal;
 use std::process::ExitCode;
 
