@@ -28,6 +28,14 @@ pub enum Gen {
     Expr(Expr),
 }
 
+/// A generated problem: its definitions and its lines with placeholders.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Template {
+    pub generators: Generators,
+    /// The problem's lines (without `G:`), placeholders still in.
+    pub lines: Vec<String>,
+}
+
 /// The variables a problem declares, in order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Generators(pub Vec<(char, Gen)>);

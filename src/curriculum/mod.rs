@@ -30,6 +30,20 @@ pub struct Problem {
     pub hints: Vec<String>,
     /// Worked solution in the same lightweight markdown as lessons.
     pub solution: String,
+    /// For a generated problem (one with `G:` lines), the template it came
+    /// from; the fields above then hold one fixed variant of it.
+    pub template: Option<std::sync::Arc<template::Template>>,
+}
+
+impl Problem {
+    /// A variant of the problem with fresh numbers for this seed; a problem
+    /// without `G:` lines is always the same. Keeps the problem's id.
+    pub fn variant(&self, seed: u64) -> Problem {
+        match &self.template {
+            Some(t) => t.instantiate(seed).map(|p| Problem { id: self.id.clone(), ..p }).unwrap_or_else(|_| self.clone()),
+            None => self.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
