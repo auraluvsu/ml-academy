@@ -2,6 +2,8 @@
 name = "ml-academy"
 version = "1.0.0"
 edition = "2024"
+# the oldest Rust that builds it (let chains need 1.88); CI checks this
+rust-version = "1.88"
 description = "A self-paced course: from GCSE maths to neural networks built from scratch"
 license = "MIT"
 default-run = "ml-academy"
