@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ML Academy
+GenericName=Maths and machine learning course
+Comment=From GCSE maths to neural networks, built from scratch
+Exec=ml-academy-gui
+Icon=ml-academy
+Terminal=false
+Categories=Education;Math;
+Keywords=maths;math;machine learning;neural network;course;
