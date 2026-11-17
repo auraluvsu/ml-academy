@@ -113,40 +113,40 @@ H: Count the components.
 S: The vector has four components, so its dimension is **4**.
 
 Q: Calculate (2, 5) + (4, -3).
-A: list 6, 2
+A: vec 6, 2
 H: Add the first components together, then the second components.
 S: (2 + 4, 5 + (-3)) = **(6, 2)**.
 
 Q: Calculate (7, 1, 4) - (2, 3, 4).
-A: list 5, -2, 0
+A: vec 5, -2, 0
 H: Subtract component by component.
 S: (7 - 2, 1 - 3, 4 - 4) = **(5, -2, 0)**.
 
 Q: Calculate 3 x (2, -1).
-A: list 6, -3
+A: vec 6, -3
 H: Multiply every component by 3.
 S: 3(2, -1) = (3 x 2, 3 x -1) = **(6, -3)**.
 
 Q: Given a = (3, 1) and b = (1, 2), calculate 2a + b.
 P: First find 2a.
-A: list 6, 2
+A: vec 6, 2
 P: Now add b = (1, 2).
-A: list 7, 4
+A: vec 7, 4
 H: Scale first, then add component by component.
 S: 2a = (6, 2).
 S: 2a + b = (6 + 1, 2 + 2) = **(7, 4)**.
 
 Q: Given a = (4, 2) and b = (1, 3), calculate a - 2b.
-A: list 2, -4
+A: vec 2, -4
 H: 2b = (2, 6). Now subtract from a.
 S: 2b = (2, 6).
 S: a - 2b = (4 - 2, 2 - 6) = **(2, -4)**.
 
 Q: A weight vector is w = (0.5, -1.0) and its gradient is g = (2, -4). One step of gradient descent computes w - 0.1 x g. What is the new weight vector?
 P: First compute 0.1 x g.
-A: list 0.2, -0.4
+A: vec 0.2, -0.4
 P: Now subtract that from w.
-A: list 0.3, -0.6
+A: vec 0.3, -0.6
 H: Subtracting a negative component adds: -1.0 - (-0.4) = -0.6.
 S: 0.1 x g = (0.2, -0.4).
 S: w - 0.1g = (0.5 - 0.2, -1.0 - (-0.4)) = **(0.3, -0.6)**.
@@ -268,18 +268,18 @@ H: The first component is the horizontal movement, the second the vertical. Nega
 S: 4 is the x-component (right) and -3 is the y-component (down): **4 right and 3 down**.
 
 Q: You walk along a = (2, 3) and then along b = (4, -1). Where do you end up relative to your start?
-A: list 6, 2
+A: vec 6, 2
 H: Tip-to-tail addition: add the components.
 S: a + b = (2 + 4, 3 + (-1)) = **(6, 2)**.
 
 Q: Point P is at (1, 2) and point Q is at (6, 5). What vector takes you from P to Q?
-A: list 5, 3
+A: vec 5, 3
 H: Subtract the starting position from the finishing position: Q - P.
 S: Q - P = (6 - 1, 5 - 2) = **(5, 3)**: go 5 right and 3 up.
 
 Q: Two data points are a = (7, 5) and b = (4, 1). Find the distance between them.
 P: Find the difference vector a - b.
-A: list 3, 4
+A: vec 3, 4
 P: Find the length of that vector using Pythagoras.
 A: num 5
 V: sqrt((7 - 4)^2 + (5 - 1)^2)

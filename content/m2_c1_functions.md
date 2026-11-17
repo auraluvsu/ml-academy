@@ -258,17 +258,17 @@ A: mc B
 H: Look at the sign of the x^2 coefficient.
 S: a = -2 is negative, so the parabola opens downwards like a hill and has a **maximum**.
 
-Q: Solve x^2 - 5x + 6 = 0. Give the two roots separated by a comma, smaller first.
-A: list 2, 3
+Q: Solve x^2 - 5x + 6 = 0. Give the two roots separated by a comma.
+A: set {2, 3}
 H: Find two numbers that multiply to 6 and add to -5.
 S: -2 and -3 multiply to +6 and add to -5.
 S: x^2 - 5x + 6 = (x - 2)(x - 3) = 0, so x = **2 or 3**.
 
-Q: Solve x^2 + 2x - 15 = 0. Give the two roots separated by a comma, smaller first.
+Q: Solve x^2 + 2x - 15 = 0. Give the two roots separated by a comma.
 P: Find two numbers that multiply to -15 and add to +2. Type the larger of the two numbers.
 A: num 5
-P: So the factorised form is (x + 5)(x - 3) = 0. Type the two roots, smaller first.
-A: list -5, 3
+P: So the factorised form is (x + 5)(x - 3) = 0. Type the two roots.
+A: set {-5, 3}
 H: The numbers are +5 and -3. Each bracket set to zero gives a root — watch the signs.
 S: +5 and -3 multiply to -15 and add to +2.
 S: (x + 5)(x - 3) = 0 gives x + 5 = 0 or x - 3 = 0.

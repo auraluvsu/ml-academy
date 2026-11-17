@@ -31,6 +31,8 @@ pub enum Action {
     OpenPractice(String),
     OpenLab(String),
     Help,
+    ExportProgress,
+    ImportProgress,
 }
 
 enum Screen {
@@ -49,6 +51,8 @@ pub struct App {
     show_help: bool,
     pub quit: bool,
     total_missions: usize,
+    /// The file the course map's export and import keys use.
+    pub transfer_path: std::path::PathBuf,
 }
 
 const TICK: Duration = Duration::from_millis(50);
@@ -59,7 +63,17 @@ impl App {
         store.upgrade(&course);
         let home = home::Home::new(&course, store.data.last_lesson.as_deref());
         let toast = store.last_error.clone().map(|e| (e, Instant::now()));
-        App { course, store, home, stack: Vec::new(), toast, show_help: false, quit: false, total_missions: labs::total_missions() }
+        App {
+            course,
+            store,
+            home,
+            stack: Vec::new(),
+            toast,
+            show_help: false,
+            quit: false,
+            total_missions: labs::total_missions(),
+            transfer_path: crate::progress::transfer_path(),
+        }
     }
 
     fn toast(&mut self, text: impl Into<String>) {
@@ -102,6 +116,20 @@ impl App {
             Action::None => {}
             Action::Quit => self.quit = true,
             Action::Help => self.show_help = true,
+            Action::ExportProgress => {
+                let path = self.transfer_path.clone();
+                match self.store.export_to(&path) {
+                    Ok(()) => self.toast(format!("Progress exported to {}", path.display())),
+                    Err(e) => self.toast(format!("Export failed: {e}")),
+                }
+            }
+            Action::ImportProgress => {
+                let path = self.transfer_path.clone();
+                match self.store.import_from(&path, &self.course) {
+                    Ok(summary) => self.toast(format!("Imported {}: {summary}", path.display())),
+                    Err(e) => self.toast(format!("Import failed: {e}")),
+                }
+            }
             Action::Back => {
                 self.stack.pop();
             }
@@ -268,6 +296,7 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 - `/` search every lesson and practice question, `g` the glossary of key terms (both open the lesson you pick)
 - ↑/↓ move, →/Enter open, ← back to the module list
 - `c` continue where you left off, `?` this help, `q` quit
+- `x` export your progress to `ml-academy-progress.json` in your home folder (Documents on Windows); `i` merges that file back in — copy it between computers, or between the terminal and window apps
 
 ## Keys — lessons
 - ↑/↓ or j/k scroll, Space/PgDn page down, PgUp page up, g/G top/bottom
@@ -275,11 +304,11 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 
 ## Keys — practice
 - Type your answer and press Enter. Fractions (`3/4`), decimals and sums (`2*3+1`) all work.
-- Tab shows a hint, F2 reveals the worked solution (the problem then counts as unsolved), Ctrl+N skips
+- Tab shows a hint (each hint costs a quarter of that problem's mark, down to a quarter), F2 reveals the worked solution (the problem then counts as unsolved), Ctrl+N skips
 - PgUp/PgDn scroll the feedback, Esc leaves practice
 
 ## Typing maths
-Use `^` for powers (`x^2`), `sqrt(2)`, `pi`, `e`, and `*` or nothing for multiplication (`3x`). Vectors and matrices are comma-separated: `3, -1`.";
+Use `^` for powers (`x^2`), `sqrt(2)`, `pi`, `e`, and `*` or nothing for multiplication (`3x`). Vectors are comma-separated, `(3, -1)`; matrices go row by row with `;` between rows, `1, 2; 3, 4`. Sets go in braces, `{2, 3}`, and intervals in brackets, `[0, 1)` (type `inf` for ∞).";
 
 /// Run the event loop until the user quits.
 pub fn run(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<()> {
@@ -425,10 +454,7 @@ mod tests {
         assert!(screen(&mut app, 120, 40).contains("Problem 1 of"));
         for problem in &first.problems {
             for part in &problem.parts {
-                let answer = match &part.answer {
-                    crate::engine::answer::Answer::Num { value, .. } => format!("{value}"),
-                    other => other.display(),
-                };
+                let answer = part.answer.canonical_input();
                 type_text(&mut app, &answer);
                 app.on_key(key(KeyCode::Enter));
             }
@@ -456,6 +482,32 @@ mod tests {
         assert_eq!(reloaded.data.lessons, app.store.data.lessons);
         assert_eq!(reloaded.data.last_lesson.as_deref(), Some(first.id.as_str()));
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn course_map_exports_and_imports_progress() {
+        let mut app = app("transfer");
+        let dir = app.store.path.parent().unwrap().to_path_buf();
+        app.transfer_path = dir.join("ml-academy-progress.json");
+
+        app.on_key(key(KeyCode::Char('i')));
+        assert!(screen(&mut app, 120, 40).contains("Import failed"), "nothing to import yet");
+
+        let lesson = app.course.lessons().next().unwrap().clone();
+        app.store.mark_solved(&lesson.id, &lesson.problems[0].id, lesson.problems.len());
+        app.on_key(key(KeyCode::Char('x')));
+        assert!(screen(&mut app, 160, 40).contains("Progress exported to"));
+        assert!(app.transfer_path.exists());
+
+        // a fresh install imports it
+        let mut other = super::testkit::app("transfer-other");
+        other.transfer_path = app.transfer_path.clone();
+        other.on_key(key(KeyCode::Char('i')));
+        assert!(screen(&mut other, 160, 40).contains("1 newly solved problem(s)"));
+        assert!(other.store.is_solved(&lesson.id, &lesson.problems[0].id));
+        for a in [&app, &other] {
+            let _ = std::fs::remove_dir_all(a.store.path.parent().unwrap());
+        }
     }
 
     #[test]

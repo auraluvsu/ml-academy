@@ -233,14 +233,7 @@ mod tests {
         for l in course().lessons() {
             for (i, p) in l.problems.iter().enumerate() {
                 for part in &p.parts {
-                    let input = match &part.answer {
-                        Answer::Num { value, .. } => format!("{value}"),
-                        Answer::List { values, .. } => {
-                            values.iter().map(|v| format!("{v}")).collect::<Vec<_>>().join(", ")
-                        }
-                        Answer::Ineq { var, op, value } => format!("{var} {} {value}", op.symbol()),
-                        other => other.display(),
-                    };
+                    let input = part.answer.canonical_input();
                     assert_eq!(
                         part.answer.check(&input),
                         Verdict::Correct,
@@ -255,8 +248,21 @@ mod tests {
                         Answer::Text(_) => "definitely-not-the-answer".to_string(),
                         Answer::Alg { expr, .. } => format!("({expr}) + 1.37"),
                         Answer::Ineq { var, op, value } => format!("{var} {} {}", op.symbol(), value + 7.5),
-                        Answer::List { values, .. } => {
+                        Answer::List { values, .. } | Answer::Vector { values, .. } => {
                             values.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", ")
+                        }
+                        Answer::Matrix { rows, .. } => rows
+                            .iter()
+                            .map(|r| r.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", "))
+                            .collect::<Vec<_>>()
+                            .join("; "),
+                        Answer::Set { values, .. } if values.is_empty() => "{3.21}".to_string(),
+                        Answer::Interval(i) => {
+                            let shift = |v: f64| if v.is_finite() { v + 3.21 } else { v };
+                            crate::engine::answer::Interval { lo: shift(i.lo), hi: shift(i.hi), ..*i }.canonical()
+                        }
+                        Answer::Set { values, .. } => {
+                            format!("{{{}}}", values.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", "))
                         }
                     };
                     assert!(
