@@ -1,5 +1,5 @@
-//! Persistent learner progress, stored as JSON in
-//! `~/.local/share/ml-academy/progress.json`.
+//! Persistent learner progress, stored as JSON in `progress.json` in the
+//! directory chosen by [`default_path`].
 
 use crate::curriculum::{Course, Lesson};
 use serde::{Deserialize, Deserializer, Serialize};
