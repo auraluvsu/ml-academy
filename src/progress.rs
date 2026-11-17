@@ -25,6 +25,68 @@ pub struct LessonProgress {
     /// The fewest hints used when solving each problem, by id.
     pub fewest_hints: BTreeMap<String, u32>,
     pub last_attempt_at: u64,
+    pub bookmarked: bool,
+    /// When `bookmarked` last changed (ms since 1970), so that merging keeps
+    /// the latest choice — an un-bookmark must not be undone by an older copy.
+    pub bookmarked_at: u64,
+    /// The learner's own note on the lesson.
+    pub note: String,
+    /// When `note` last changed (ms since 1970).
+    pub note_at: u64,
+    /// Answers submitted in practice (every step, right or wrong).
+    pub answers: u32,
+    /// How many of those were right.
+    pub correct: u32,
+}
+
+/// What happened on one day (UTC).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct DayActivity {
+    pub answers: u32,
+    pub correct: u32,
+    /// Problems solved for the first time.
+    pub solved: u32,
+    /// Seconds spent actively using the app.
+    pub seconds: u32,
+}
+
+impl DayActivity {
+    fn merge(&mut self, other: &DayActivity) {
+        self.answers = self.answers.max(other.answers);
+        self.correct = self.correct.max(other.correct);
+        self.solved = self.solved.max(other.solved);
+        self.seconds = self.seconds.max(other.seconds);
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.answers > 0 || self.solved > 0 || self.seconds >= 60
+    }
+}
+
+/// The calendar date (UTC) of a time in seconds since 1970, as `YYYY-MM-DD`.
+pub fn date_of(secs: u64) -> String {
+    let (y, m, d) = civil_from_days((secs / 86_400) as i64);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// Today's date (UTC), as `YYYY-MM-DD`.
+pub fn today() -> String {
+    date_of(now())
+}
+
+/// Days since 1970-01-01 to (year, month, day), from Howard Hinnant's
+/// `civil_from_days`.
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -42,6 +104,8 @@ pub struct Progress {
     pub lessons: BTreeMap<String, LessonProgress>,
     pub labs: BTreeMap<String, LabProgress>,
     pub last_lesson: Option<String>,
+    /// Activity per day (UTC), keyed `YYYY-MM-DD`, for the statistics screen.
+    pub days: BTreeMap<String, DayActivity>,
     pub started_at: u64,
     pub updated_at: u64,
 }
@@ -92,6 +156,17 @@ impl LessonProgress {
         }
         self.solved.extend(other.solved.iter().cloned());
         self.last_attempt_at = self.last_attempt_at.max(other.last_attempt_at);
+        // the newer bookmark and note win; on a tie, keep ours
+        if other.bookmarked_at > self.bookmarked_at {
+            self.bookmarked = other.bookmarked;
+            self.bookmarked_at = other.bookmarked_at;
+        }
+        if other.note_at > self.note_at {
+            self.note = other.note.clone();
+            self.note_at = other.note_at;
+        }
+        self.answers = self.answers.max(other.answers);
+        self.correct = self.correct.max(other.correct);
     }
 }
 
@@ -136,6 +211,9 @@ impl Progress {
         for (id, theirs) in &other.labs {
             self.labs.entry(id.clone()).or_default().merge(theirs);
         }
+        for (day, theirs) in &other.days {
+            self.days.entry(day.clone()).or_default().merge(theirs);
+        }
         if self.last_lesson.is_none() {
             self.last_lesson = other.last_lesson.clone();
         }
@@ -150,6 +228,11 @@ impl Progress {
 /// quarter, down to a quarter, so a solve always counts for something.
 pub fn credit(hints: usize) -> f64 {
     (1.0 - 0.25 * hints as f64).max(0.25)
+}
+
+/// Milliseconds since 1970, for ordering edits that can be undone.
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 pub fn now() -> u64 {
@@ -385,6 +468,60 @@ impl Store {
         }
     }
 
+    /// Count an answer submitted in practice, for the accuracy statistics.
+    pub fn record_answer(&mut self, id: &str, correct: bool) {
+        let entry = self.data.lessons.entry(id.to_string()).or_default();
+        entry.answers += 1;
+        entry.correct += u32::from(correct);
+        let day = self.data.days.entry(today()).or_default();
+        day.answers += 1;
+        day.correct += u32::from(correct);
+        self.save();
+    }
+
+    /// Add active time to today's total.
+    pub fn add_time(&mut self, seconds: u32) {
+        if seconds > 0 {
+            let day = self.data.days.entry(today()).or_default();
+            day.seconds = day.seconds.saturating_add(seconds);
+            self.save();
+        }
+    }
+
+    /// Bookmark the lesson, or remove its bookmark. Returns the new state.
+    pub fn toggle_bookmark(&mut self, id: &str) -> bool {
+        let entry = self.data.lessons.entry(id.to_string()).or_default();
+        entry.bookmarked = !entry.bookmarked;
+        entry.bookmarked_at = now_ms().max(entry.bookmarked_at + 1);
+        let state = entry.bookmarked;
+        self.save();
+        state
+    }
+
+    pub fn is_bookmarked(&self, id: &str) -> bool {
+        self.lesson(id).is_some_and(|p| p.bookmarked)
+    }
+
+    /// Ids of the bookmarked lessons, in no particular order.
+    pub fn bookmarks(&self) -> impl Iterator<Item = &str> {
+        self.data.lessons.iter().filter(|(_, p)| p.bookmarked).map(|(id, _)| id.as_str())
+    }
+
+    /// Replace the lesson's note (an empty string removes it).
+    pub fn set_note(&mut self, id: &str, note: &str) {
+        let note = note.trim_end();
+        let entry = self.data.lessons.entry(id.to_string()).or_default();
+        if entry.note != note {
+            entry.note = note.to_string();
+            entry.note_at = now_ms().max(entry.note_at + 1);
+            self.save();
+        }
+    }
+
+    pub fn note(&self, id: &str) -> &str {
+        self.lesson(id).map_or("", |p| p.note.as_str())
+    }
+
     pub fn set_last_lesson(&mut self, id: &str) {
         if self.data.last_lesson.as_deref() != Some(id) {
             self.data.last_lesson = Some(id.to_string());
@@ -405,6 +542,10 @@ impl Store {
         let entry = self.data.lessons.entry(id.to_string()).or_default();
         entry.total = total as u32;
         let fresh = entry.solved.insert(problem.to_string());
+        if fresh {
+            self.data.days.entry(today()).or_default().solved += 1;
+        }
+        let entry = self.data.lessons.entry(id.to_string()).or_default();
         let fewer = match (hints, entry.fewest_hints.get(problem)) {
             (None, _) => false,
             (Some(h), Some(&before)) if before <= h => false,
@@ -553,6 +694,70 @@ mod tests {
         assert_eq!(merged.lessons["a"].best_credit, 4.5);
         assert_eq!(merged.lessons["a"].fewest_hints.get("q2"), Some(&1));
         assert_eq!(merged.lessons["a"].fewest_hints.get("q1"), Some(&0));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn bookmarks_and_notes_keep_the_latest_change() {
+        let path = temp_path("bookmarks");
+        let mut a = Store::load(path.clone());
+        assert!(a.toggle_bookmark("l1"));
+        a.set_note("l1", "remember the chain rule\n\n");
+        assert_eq!(a.note("l1"), "remember the chain rule", "trailing blank lines are dropped");
+        assert!(a.is_bookmarked("l1"));
+
+        // another copy of the app, started after that, un-bookmarks and edits
+        let mut b = Store::load(path.clone());
+        assert!(!b.toggle_bookmark("l1"));
+        b.set_note("l1", "chain rule: multiply the rates");
+        // ...and when the first copy saves again, the later changes survive
+        a.mark_read("l2");
+        assert!(!a.is_bookmarked("l1"), "an older bookmark doesn't come back");
+        assert_eq!(a.note("l1"), "chain rule: multiply the rates");
+
+        let reloaded = Store::load(path.clone());
+        assert!(!reloaded.is_bookmarked("l1") && reloaded.bookmarks().count() == 0);
+        let mut c = reloaded;
+        c.toggle_bookmark("l3");
+        c.set_note("l1", "");
+        assert_eq!(c.bookmarks().collect::<Vec<_>>(), vec!["l3"]);
+        assert_eq!(Store::load(path.clone()).note("l1"), "");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn calendar_dates() {
+        assert_eq!(date_of(0), "1970-01-01");
+        assert_eq!(date_of(951_782_400), "2000-02-29");
+        assert_eq!(date_of(1_709_164_800), "2024-02-29");
+        assert_eq!(date_of(1_735_689_599), "2024-12-31");
+        assert_eq!(date_of(1_735_689_600), "2025-01-01");
+        assert_eq!(today().len(), 10);
+    }
+
+    #[test]
+    fn answers_solves_and_time_are_counted_per_day() {
+        let path = temp_path("activity");
+        let mut s = Store::load(path.clone());
+        s.record_answer("a", false);
+        s.record_answer("a", true);
+        s.mark_solved("a", "q1", 5);
+        s.mark_solved("a", "q1", 5); // not new: doesn't count again
+        s.add_time(90);
+        s.add_time(0);
+        let day = Store::load(path.clone()).data.days[&today()];
+        assert_eq!(day, DayActivity { answers: 2, correct: 1, solved: 1, seconds: 90 });
+        assert!(day.is_active());
+        let a = s.lesson("a").unwrap();
+        assert_eq!((a.answers, a.correct), (2, 1));
+
+        let mut other = Progress::default();
+        other.days.insert(today(), DayActivity { answers: 5, correct: 0, solved: 0, seconds: 10 });
+        other.days.insert("2020-01-01".into(), DayActivity { seconds: 30, ..Default::default() });
+        let mut merged = s.data.clone();
+        merged.merge(&other);
+        assert_eq!(merged.days[&today()], DayActivity { answers: 5, correct: 1, solved: 1, seconds: 90 });
+        assert!(!merged.days["2020-01-01"].is_active());
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 

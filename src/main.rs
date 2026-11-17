@@ -45,7 +45,7 @@ fn run_tui() -> ExitCode {
     let _ = ratatui::crossterm::execute!(std::io::stdout(), ratatui::crossterm::event::DisableBracketedPaste);
     ratatui::restore();
 
-    app.store.save();
+    app.finish();
     match (result, app.store.last_error.take()) {
         (Err(e), _) => {
             eprintln!("ml-academy: terminal error: {e}");

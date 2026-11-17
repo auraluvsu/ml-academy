@@ -78,6 +78,10 @@ impl Home {
     pub fn on_key(&mut self, key: KeyEvent, course: &Course) -> Action {
         let modules = course.modules.len();
         match key.code {
+            KeyCode::Char('/') => return Action::OpenSearch,
+            KeyCode::Char('m') => return Action::OpenBookmarks,
+            KeyCode::Char('s') => return Action::OpenStats,
+            KeyCode::Char('g') => return Action::OpenGlossary,
             KeyCode::Char('q') => return Action::Quit,
             KeyCode::Char('?') => return Action::Help,
             KeyCode::Char('x') => return Action::ExportProgress,
@@ -138,7 +142,7 @@ impl Home {
                     Span::styled("  from GCSE maths to neural networks, built from scratch", theme::title()),
                 ]),
                 Line::from(Span::styled(
-                    " Read a lesson, practise until it sticks, then experiment in the labs. Everything runs offline.",
+                    " Read, practise, experiment.   / search · g glossary · m bookmarks · s stats",
                     theme::dim(),
                 )),
             ])
@@ -207,7 +211,8 @@ impl Home {
                         ("○", theme::dim())
                     };
                     let score = format!("{solved}/{}", l.problems.len());
-                    let name = format!("{} {}", l.number, l.title);
+                    let star = if p.is_some_and(|p| p.bookmarked) { "★ " } else { "" };
+                    let name = format!("{star}{} {}", l.number, l.title);
                     let name: String = name.chars().take(width.saturating_sub(score.len() + 8)).collect();
                     let pad = width.saturating_sub(name.chars().count() + score.len() + 7);
                     ListItem::new(Line::from(vec![

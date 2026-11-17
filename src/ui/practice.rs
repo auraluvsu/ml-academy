@@ -122,7 +122,11 @@ impl PracticeView {
     fn submit(&mut self, lesson: &Lesson, store: &mut Store) {
         let problem = &lesson.problems[self.index];
         let part = &problem.parts[self.part];
-        match part.answer.check(&self.input) {
+        let verdict = part.answer.check(&self.input);
+        if !matches!(verdict, Verdict::Invalid(_)) {
+            store.record_answer(&lesson.id, verdict.is_correct());
+        }
+        match verdict {
             Verdict::Correct => {
                 self.accepted.push(self.input.trim().to_string());
                 self.input.clear();
