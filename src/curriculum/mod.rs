@@ -4,6 +4,7 @@
 pub mod glossary;
 pub mod parser;
 pub mod search;
+pub mod template;
 
 use crate::engine::answer::Answer;
 
