@@ -28,6 +28,7 @@ pub enum Action {
     OpenLesson(String),
     OpenSearch,
     OpenGlossary,
+    OpenBookmarks,
     OpenPractice(String),
     OpenLab(String),
     Help,
@@ -113,6 +114,7 @@ impl App {
             Action::OpenGlossary => {
                 self.stack.push(Screen::Finder(finder::FinderView::new(finder::Kind::Glossary, &self.course)))
             }
+            Action::OpenBookmarks => self.stack.push(Screen::Finder(finder::FinderView::bookmarks(&self.course, &self.store))),
             Action::None => {}
             Action::Quit => self.quit = true,
             Action::Help => self.show_help = true,
@@ -293,7 +295,7 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 - Progress is saved automatically to `~/.local/share/ml-academy/progress.json`.
 
 ## Keys — course map
-- `/` search every lesson and practice question, `g` the glossary of key terms (both open the lesson you pick)
+- `/` search every lesson and practice question, `g` the glossary of key terms, `m` your bookmarks (all open the lesson you pick)
 - ↑/↓ move, →/Enter open, ← back to the module list
 - `c` continue where you left off, `?` this help, `q` quit
 - `x` export your progress to `ml-academy-progress.json` in your home folder (Documents on Windows); `i` merges that file back in — copy it between computers, or between the terminal and window apps
