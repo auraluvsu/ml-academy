@@ -159,13 +159,27 @@ fn tokenize(src: &str) -> Result<Vec<Tok>, String> {
             }
             other => return Err(format!("I don't understand the symbol '{other}'")),
         }
+        if out.len() > MAX_TOKENS {
+            return Err("that expression is too long".into());
+        }
     }
     Ok(out)
 }
 
+/// The most tokens one expression may have. Longer chains such as
+/// `1+1+...+1` build trees deep enough to overflow the stack when they are
+/// evaluated or dropped; no answer in the course is close to this.
+pub const MAX_TOKENS: usize = 400;
+
+/// The deepest the parser may recurse: brackets, function calls, signs and
+/// powers each nest one level or more. Prevents a stack overflow on input
+/// such as ten thousand `(`.
+const MAX_DEPTH: usize = 120;
+
 struct Parser {
     toks: Vec<Tok>,
     pos: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -179,7 +193,22 @@ impl Parser {
         t
     }
 
+    /// Run one level of recursive descent, refusing to go too deep.
+    fn nested<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, String>) -> Result<T, String> {
+        if self.depth >= MAX_DEPTH {
+            return Err("that expression is nested too deeply".into());
+        }
+        self.depth += 1;
+        let result = f(self);
+        self.depth -= 1;
+        result
+    }
+
     fn expr(&mut self) -> Result<Expr, String> {
+        self.nested(Self::sum)
+    }
+
+    fn sum(&mut self) -> Result<Expr, String> {
         let mut lhs = self.term()?;
         while let Some(Tok::Op(c)) = self.peek().cloned() {
             if c == '+' || c == '-' {
@@ -217,20 +246,24 @@ impl Parser {
     }
 
     fn unary(&mut self) -> Result<Expr, String> {
-        match self.peek() {
+        self.nested(|p| match p.peek() {
             Some(Tok::Op('-')) => {
-                self.pos += 1;
-                Ok(Expr::Neg(Box::new(self.unary()?)))
+                p.pos += 1;
+                Ok(Expr::Neg(Box::new(p.unary()?)))
             }
             Some(Tok::Op('+')) => {
-                self.pos += 1;
-                self.unary()
+                p.pos += 1;
+                p.unary()
             }
-            _ => self.power(),
-        }
+            _ => p.power(),
+        })
     }
 
     fn power(&mut self) -> Result<Expr, String> {
+        self.nested(Self::power_inner)
+    }
+
+    fn power_inner(&mut self) -> Result<Expr, String> {
         let base = self.primary()?;
         if let Some(Tok::Op('^')) = self.peek() {
             self.pos += 1;
@@ -293,7 +326,10 @@ pub fn parse(src: &str) -> Result<Expr, String> {
     if toks.is_empty() {
         return Err("nothing to evaluate".into());
     }
-    let mut p = Parser { toks, pos: 0 };
+    if toks.len() > MAX_TOKENS {
+        return Err("that expression is too long".into());
+    }
+    let mut p = Parser { toks, pos: 0, depth: 0 };
     let e = p.expr()?;
     if p.pos < p.toks.len() {
         return Err(match &p.toks[p.pos] {
@@ -462,5 +498,54 @@ mod tests {
         assert!(eval_str("2 3").is_err());
         assert!(eval_str("x + 1").is_err());
         assert!(eval_str("3 $ 4").is_err());
+    }
+
+    /// Regression tests for stack overflows found while fuzzing (#31): each
+    /// of these used to abort the whole process.
+    #[test]
+    fn huge_or_deeply_nested_input_is_an_error_not_a_crash() {
+        let n = 100_000;
+        let cases = [
+            format!("{}1{}", "(".repeat(n), ")".repeat(n)),
+            format!("{}1", "-".repeat(n)),
+            format!("{}1", "+-".repeat(n)),
+            vec!["2"; n].join("^"),
+            format!("{}1{}", "sqrt(".repeat(n), ")".repeat(n)),
+            vec!["1"; n].join("+"),
+            "x".repeat(n),
+        ];
+        for case in &cases {
+            assert!(parse(case).is_err(), "{}...", &case[..20]);
+        }
+        // ordinary nesting is unaffected
+        assert!(close(ev(&format!("{}1{}", "(".repeat(30), ")".repeat(30))), 1.0));
+        assert!(close(ev("--1"), 1.0));
+        assert!(close(ev("2^-(-(1))"), 2.0));
+        assert!(close(ev(&vec!["1"; 150].join("+")), 150.0));
+    }
+
+    #[test]
+    fn the_limits_hold_on_a_small_stack() {
+        // test threads get 2 MiB; check every nesting depth up to and past
+        // the limit with a quarter of that, in a debug build
+        std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn(|| {
+                for k in 1..=MAX_DEPTH {
+                    for (open, close) in [("(", ")"), ("sqrt(", ")"), ("-", ""), ("2^", ""), ("max(1,", ")"), ("(-", ")")] {
+                        let src = format!("{}x{}", open.repeat(k), close.repeat(k));
+                        if let Ok(e) = parse(&src) {
+                            let _ = eval(&e, &|_| Some(0.5));
+                            let _ = variables(&e);
+                        }
+                    }
+                }
+                let long = parse(&vec!["x"; MAX_TOKENS / 2].join("*")).unwrap();
+                assert_eq!(eval(&long, &|_| Some(1.0)), Ok(1.0));
+                assert_eq!(variables(&long), vec!['x']);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 }
