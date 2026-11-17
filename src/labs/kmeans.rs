@@ -151,9 +151,7 @@ impl Lab for KMeansLab {
         let (xr, yr) = ((-7.5, 7.5), (-6.0, 6.0));
         let k = self.km.centroids.len();
         let clusters: Vec<Vec<(f64, f64)>> = (0..k)
-            .map(|c| {
-                self.points.iter().zip(&self.km.assignment).filter(|(_, a)| **a == c).map(|(p, _)| (p[0], p[1])).collect()
-            })
+            .map(|c| self.points.iter().zip(&self.km.assignment).filter(|(_, a)| **a == c).map(|(p, _)| (p[0], p[1])).collect())
             .collect();
         let centroids = &self.km.centroids;
         let c = canvas(" points marked by nearest centroid (✚) ".into(), xr, yr, |ctx| {

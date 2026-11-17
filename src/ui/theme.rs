@@ -47,8 +47,7 @@ pub const CLASS_FG: [(u8, u8, u8); 6] =
 
 /// Muted class colours for decision-region backgrounds: 40 % of each class
 /// colour over black.
-pub const CLASS_BG: [(u8, u8, u8); 6] =
-    [(34, 72, 93), (85, 38, 0), (96, 91, 26), (82, 48, 67), (92, 64, 0), (0, 46, 71)];
+pub const CLASS_BG: [(u8, u8, u8); 6] = [(34, 72, 93), (85, 38, 0), (96, 91, 26), (82, 48, 67), (92, 64, 0), (0, 46, 71)];
 
 /// Jade skin: jade first, then Okabe–Ito colours in the order that keeps the
 /// first classes furthest apart on charcoal.
@@ -168,9 +167,8 @@ fn truecolor() -> bool {
     static TRUE: OnceLock<bool> = OnceLock::new();
     // The windowed front-end paints pixels itself, so it always has 24-bit colour.
     skin() == Skin::Jade
-        || *TRUE.get_or_init(|| {
-            std::env::var("COLORTERM").map(|v| v.contains("truecolor") || v.contains("24bit")).unwrap_or(false)
-        })
+        || *TRUE
+            .get_or_init(|| std::env::var("COLORTERM").map(|v| v.contains("truecolor") || v.contains("24bit")).unwrap_or(false))
 }
 
 /// An RGB colour, downgraded to the 256-colour palette on terminals that do
@@ -259,11 +257,8 @@ mod tests {
 
     /// CIELAB coordinates of an sRGB colour (D65).
     fn lab((r, g, b): (f64, f64, f64)) -> [f64; 3] {
-        let (x, y, z) = (
-            0.4124 * r + 0.3576 * g + 0.1805 * b,
-            0.2126 * r + 0.7152 * g + 0.0722 * b,
-            0.0193 * r + 0.1192 * g + 0.9505 * b,
-        );
+        let (x, y, z) =
+            (0.4124 * r + 0.3576 * g + 0.1805 * b, 0.2126 * r + 0.7152 * g + 0.0722 * b, 0.0193 * r + 0.1192 * g + 0.9505 * b);
         let f = |t: f64| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
         let (fx, fy, fz) = (f(x / 0.95047), f(y), f(z / 1.08883));
         [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
@@ -336,10 +331,7 @@ mod tests {
     fn colour_words_follow_the_skin() {
         let guide = "a (cyan) and b (magenta). P(red): blue ≈ 0 · red ≈ 1. The red arrow.";
         assert_eq!(localize_for(Skin::Classic, guide), guide);
-        assert_eq!(
-            localize_for(Skin::Jade, guide),
-            "a (mint) and b (lilac). P(yellow): jade ≈ 0 · yellow ≈ 1. The red arrow."
-        );
+        assert_eq!(localize_for(Skin::Jade, guide), "a (mint) and b (lilac). P(yellow): jade ≈ 0 · yellow ≈ 1. The red arrow.");
         assert!(matches!(localize_for(Skin::Jade, "nothing to change"), std::borrow::Cow::Borrowed(_)));
     }
 }

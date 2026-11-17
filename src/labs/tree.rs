@@ -62,13 +62,8 @@ impl TreeLab {
     }
 
     fn rebuild(&mut self) {
-        self.tree = tree::build(
-            &self.train.x,
-            &self.train.y,
-            self.train.classes,
-            self.params.geti("depth"),
-            self.params.geti("leaf"),
-        );
+        self.tree =
+            tree::build(&self.train.x, &self.train.y, self.train.classes, self.params.geti("depth"), self.params.geti("leaf"));
         let (tr, va) = self.accuracies();
         self.done[0] |= tr == 1.0 && va < 1.0;
         self.done[1] |= self.params.geti("data") == 2 && va >= 0.95;
@@ -142,7 +137,11 @@ impl Lab for TreeLab {
 
     fn missions(&self) -> Vec<Mission> {
         vec![
-            Mission { id: "overfit", text: "Grow a tree with 100% train accuracy but lower validation accuracy", done: self.done[0] },
+            Mission {
+                id: "overfit",
+                text: "Grow a tree with 100% train accuracy but lower validation accuracy",
+                done: self.done[0],
+            },
             Mission { id: "xor", text: "XOR clouds: reach ≥ 95% validation accuracy", done: self.done[1] },
         ]
     }

@@ -73,15 +73,8 @@ impl Fonts {
         let load = |bytes: &'static [u8]| {
             Font::from_bytes(bytes, FontSettings::default()).expect("the embedded font is a valid TrueType file")
         };
-        let mut fonts = Fonts {
-            regular: load(REGULAR),
-            bold: load(BOLD),
-            px: 0.0,
-            cell_w: 1,
-            cell_h: 1,
-            baseline: 0,
-            cache: HashMap::new(),
-        };
+        let mut fonts =
+            Fonts { regular: load(REGULAR), bold: load(BOLD), px: 0.0, cell_w: 1, cell_h: 1, baseline: 0, cache: HashMap::new() };
         fonts.set_px(px);
         fonts
     }
@@ -300,16 +293,16 @@ fn draw_geometric(frame: &mut Frame, c: char, x: i32, y: i32, w: i32, h: i32, st
             }
             true
         }
-        0x2580 => fill(frame, x, y, w, h / 2, fg),                 // ▀ upper half
+        0x2580 => fill(frame, x, y, w, h / 2, fg), // ▀ upper half
         0x2581..=0x2588 => {
-            let part = (h * (code - 0x2580) as i32 + 4) / 8;       // ▁ … █ lower eighths
+            let part = (h * (code - 0x2580) as i32 + 4) / 8; // ▁ … █ lower eighths
             fill(frame, x, y + h - part, w, part, fg)
         }
         0x2589..=0x258f => {
-            let part = (w * (0x2590 - code) as i32 + 4) / 8;       // ▉ … ▏ left eighths
+            let part = (w * (0x2590 - code) as i32 + 4) / 8; // ▉ … ▏ left eighths
             fill(frame, x, y, part.max(1), h, fg)
         }
-        0x2590 => fill(frame, x + w / 2, y, w - w / 2, h, fg),     // ▐ right half
+        0x2590 => fill(frame, x + w / 2, y, w - w / 2, h, fg), // ▐ right half
         0x2591..=0x2593 => {
             let alpha = [64u8, 128, 191][(code - 0x2591) as usize]; // ░ ▒ ▓
             for py in y..y + h {

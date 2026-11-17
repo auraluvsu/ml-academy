@@ -30,8 +30,7 @@ pub fn accuracy(train_x: &[Vec<f64>], train_y: &[usize], classes: usize, xs: &[V
     if xs.is_empty() {
         return 0.0;
     }
-    xs.iter().zip(ys).filter(|(x, y)| classify(train_x, train_y, classes, x, k).class == **y).count() as f64
-        / xs.len() as f64
+    xs.iter().zip(ys).filter(|(x, y)| classify(train_x, train_y, classes, x, k).class == **y).count() as f64 / xs.len() as f64
 }
 
 #[cfg(test)]

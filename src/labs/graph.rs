@@ -98,8 +98,20 @@ impl GraphLab {
                 out.push(note(format!("y = {a}x + {b}")));
                 out.push(kv("gradient m", format!("{a}  (up {a} for every 1 across)")));
                 out.push(kv("y-intercept", format!("(0, {b})")));
-                out.push(kv("x-intercept", if a != 0.0 { format!("({:.2}, 0)", -b / a + 0.0) } else { "none (flat line)".into() }));
-                out.push(kv("direction", if a > 0.0 { "uphill ↗" } else if a < 0.0 { "downhill ↘" } else { "flat →" }));
+                out.push(kv(
+                    "x-intercept",
+                    if a != 0.0 { format!("({:.2}, 0)", -b / a + 0.0) } else { "none (flat line)".into() },
+                ));
+                out.push(kv(
+                    "direction",
+                    if a > 0.0 {
+                        "uphill ↗"
+                    } else if a < 0.0 {
+                        "downhill ↘"
+                    } else {
+                        "flat →"
+                    },
+                ));
             }
             1 => {
                 out.push(note(format!("y = {a}x² + {b}x + {c}")));
@@ -159,7 +171,10 @@ impl GraphLab {
                 out.push(note(format!("y = σ({a}x + {b})   σ(z) = 1/(1+e⁻ᶻ)")));
                 out.push(kv("output range", "0 to 1 (a probability)"));
                 out.push(kv("y at x = 0", format!("{:.3}", self.eval(0.0))));
-                out.push(kv("crosses 0.5 at", if a != 0.0 { format!("x = {:.2}  (−b/w)", -b / a + 0.0) } else { "nowhere".into() }));
+                out.push(kv(
+                    "crosses 0.5 at",
+                    if a != 0.0 { format!("x = {:.2}  (−b/w)", -b / a + 0.0) } else { "nowhere".into() },
+                ));
                 out.push(kv("steepness", format!("slope {:.2} at the midpoint", a / 4.0)));
             }
             6 => {

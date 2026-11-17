@@ -211,7 +211,8 @@ impl LessonView {
                 text.drain(..text.len() - keep);
             }
         }
-        let title = if editing { " Your note — Enter new line · Ctrl+U clear · Esc save " } else { " Your note · e to edit " };
+        let title =
+            if editing { " Your note — Enter new line · Ctrl+U clear · Esc save " } else { " Your note · e to edit " };
         f.render_widget(
             Paragraph::new(text).wrap(Wrap { trim: false }).style(Style::new().fg(Color::White)).block(
                 Block::bordered()

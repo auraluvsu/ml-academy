@@ -182,7 +182,13 @@ impl Mlp {
     pub fn prob_of(&self, x: &[f64], class: usize) -> f64 {
         let out = self.forward(x);
         match self.output {
-            OutputKind::Sigmoid => if class == 1 { out[0] } else { 1.0 - out[0] },
+            OutputKind::Sigmoid => {
+                if class == 1 {
+                    out[0]
+                } else {
+                    1.0 - out[0]
+                }
+            }
             OutputKind::Softmax => out[class],
         }
     }
@@ -435,9 +441,7 @@ mod tests {
 
     #[test]
     fn solves_xor_with_every_optimiser() {
-        for (opt, lr, epochs) in
-            [(OptKind::Sgd, 0.5, 4000), (OptKind::Momentum, 0.1, 2000), (OptKind::Adam, 0.05, 1000)]
-        {
+        for (opt, lr, epochs) in [(OptKind::Sgd, 0.5, 4000), (OptKind::Momentum, 0.1, 2000), (OptKind::Adam, 0.05, 1000)] {
             let (loss, acc) = train_xor(opt, lr, epochs, 21);
             assert_eq!(acc, 1.0, "{opt:?} accuracy");
             assert!(loss < 0.05, "{opt:?} loss {loss}");

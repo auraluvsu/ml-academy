@@ -62,9 +62,7 @@ impl OptState {
             OptKind::Adam => {
                 let c1 = 1.0 - beta.powi(self.t as i32);
                 let c2 = 1.0 - ADAM_BETA2.powi(self.t as i32);
-                for (((p, g), m), v) in
-                    params.iter_mut().zip(grads).zip(self.m.iter_mut()).zip(self.v.iter_mut())
-                {
+                for (((p, g), m), v) in params.iter_mut().zip(grads).zip(self.m.iter_mut()).zip(self.v.iter_mut()) {
                     *m = beta * *m + (1.0 - beta) * g;
                     *v = ADAM_BETA2 * *v + (1.0 - ADAM_BETA2) * g * g;
                     let m_hat = *m / c1.max(1e-12);

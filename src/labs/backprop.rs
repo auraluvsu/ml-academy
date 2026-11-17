@@ -58,10 +58,7 @@ impl Net {
     }
 
     pub fn pass(&self, x: [f64; 2], y: f64) -> Pass {
-        let zh = [
-            self.w[0][0] * x[0] + self.w[0][1] * x[1] + self.b[0],
-            self.w[1][0] * x[0] + self.w[1][1] * x[1] + self.b[1],
-        ];
+        let zh = [self.w[0][0] * x[0] + self.w[0][1] * x[1] + self.b[0], self.w[1][0] * x[0] + self.w[1][1] * x[1] + self.b[1]];
         let h = [sigmoid(zh[0]), sigmoid(zh[1])];
         let zo = self.v[0] * h[0] + self.v[1] * h[1] + self.c;
         let out = sigmoid(zo);

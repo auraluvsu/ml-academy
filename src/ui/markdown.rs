@@ -145,10 +145,7 @@ pub fn render(src: &str, width: usize) -> Vec<Line<'static>> {
             if out.last().is_some_and(|l| !l.spans.is_empty()) {
                 out.push(Line::default());
             }
-            out.push(Line::from(Span::styled(
-                format!("▍{h}"),
-                Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD),
-            )));
+            out.push(Line::from(Span::styled(format!("▍{h}"), Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD))));
         } else if let Some(h) = trimmed.strip_prefix("# ") {
             flush_para(&mut para, &mut out);
             let style = Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD | Modifier::UNDERLINED);

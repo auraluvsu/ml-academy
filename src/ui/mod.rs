@@ -1,5 +1,6 @@
 //! The terminal user interface: application state, event loop and screens.
 
+pub mod clipboard;
 pub mod finder;
 pub mod home;
 pub mod lesson;
@@ -8,7 +9,6 @@ pub mod practice;
 pub mod stats;
 pub mod theme;
 pub mod widgets;
-pub mod clipboard;
 
 use crate::curriculum::Course;
 use crate::labs::{self, Lab};

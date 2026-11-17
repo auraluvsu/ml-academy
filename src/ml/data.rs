@@ -70,11 +70,7 @@ pub fn two_blobs(n_per: usize, separation: f64, spread: f64, rng: &mut Rng) -> L
 
 /// The four XOR points: output 1 when exactly one input is 1.
 pub fn xor4() -> Labeled {
-    Labeled {
-        x: vec![vec![0.0, 0.0], vec![0.0, 1.0], vec![1.0, 0.0], vec![1.0, 1.0]],
-        y: vec![0, 1, 1, 0],
-        classes: 2,
-    }
+    Labeled { x: vec![vec![0.0, 0.0], vec![0.0, 1.0], vec![1.0, 0.0], vec![1.0, 1.0]], y: vec![0, 1, 1, 0], classes: 2 }
 }
 
 /// XOR as point clouds: opposite quadrants share a class.
@@ -96,10 +92,7 @@ pub fn circles(n: usize, noise: f64, rng: &mut Rng) -> Labeled {
         let class = i % 2;
         let radius = if class == 0 { 0.35 * rng.uniform().sqrt() } else { 1.0 };
         let angle = rng.range(0.0, 2.0 * std::f64::consts::PI);
-        d.push(
-            vec![radius * angle.cos() + noise * rng.normal(), radius * angle.sin() + noise * rng.normal()],
-            class,
-        );
+        d.push(vec![radius * angle.cos() + noise * rng.normal(), radius * angle.sin() + noise * rng.normal()], class);
     }
     d
 }

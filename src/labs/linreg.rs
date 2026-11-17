@@ -206,10 +206,30 @@ impl Lab for LinRegLab {
         let fit = [(x0, clampy(self.model.predict(&[x0]))), (x1, clampy(self.model.predict(&[x1])))];
         let ideal = [(x0, self.best.1 + self.best.0 * x0), (x1, self.best.1 + self.best.0 * x1)];
         let datasets = vec![
-            Dataset::default().name("best possible fit").marker(Marker::Braille).graph_type(GraphType::Line).style(theme::dim()).data(&ideal),
-            Dataset::default().name("train").marker(Marker::Braille).graph_type(GraphType::Scatter).style(Style::new().fg(Color::LightCyan)).data(&train),
-            Dataset::default().name("test").marker(Marker::Braille).graph_type(GraphType::Scatter).style(Style::new().fg(Color::Yellow)).data(&test),
-            Dataset::default().name("model").marker(Marker::Braille).graph_type(GraphType::Line).style(Style::new().fg(Color::White)).data(&fit),
+            Dataset::default()
+                .name("best possible fit")
+                .marker(Marker::Braille)
+                .graph_type(GraphType::Line)
+                .style(theme::dim())
+                .data(&ideal),
+            Dataset::default()
+                .name("train")
+                .marker(Marker::Braille)
+                .graph_type(GraphType::Scatter)
+                .style(Style::new().fg(Color::LightCyan))
+                .data(&train),
+            Dataset::default()
+                .name("test")
+                .marker(Marker::Braille)
+                .graph_type(GraphType::Scatter)
+                .style(Style::new().fg(Color::Yellow))
+                .data(&test),
+            Dataset::default()
+                .name("model")
+                .marker(Marker::Braille)
+                .graph_type(GraphType::Line)
+                .style(Style::new().fg(Color::White))
+                .data(&fit),
         ];
         let chart = Chart::new(datasets)
             .block(Block::bordered().title(" price (£100k) against floor area (100 m²) ").border_style(theme::dim()))

@@ -83,9 +83,7 @@ fn tokenize(src: &str) -> Result<Vec<Tok>, String> {
                     }
                 }
                 let text: String = chars[start..i].iter().collect();
-                let v: f64 = text
-                    .parse()
-                    .map_err(|_| format!("I can't read the number '{text}'"))?;
+                let v: f64 = text.parse().map_err(|_| format!("I can't read the number '{text}'"))?;
                 out.push(Tok::Num(v));
             }
             '+' => {

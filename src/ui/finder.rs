@@ -44,8 +44,11 @@ impl FinderView {
 
     /// The bookmarked lessons as they are now.
     pub fn bookmarks(course: &Course, store: &Store) -> Self {
-        let bookmarks =
-            course.lessons().filter(|l| store.is_bookmarked(&l.id)).map(|l| (l.id.clone(), store.note(&l.id).to_string())).collect();
+        let bookmarks = course
+            .lessons()
+            .filter(|l| store.is_bookmarked(&l.id))
+            .map(|l| (l.id.clone(), store.note(&l.id).to_string()))
+            .collect();
         FinderView { bookmarks, ..FinderView::new(Kind::Bookmarks, course) }
     }
 
@@ -64,7 +67,10 @@ impl FinderView {
                     Row {
                         lines: vec![
                             Line::from(vec![
-                                Span::styled(lesson_name(&hit.lesson), Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD)),
+                                Span::styled(
+                                    lesson_name(&hit.lesson),
+                                    Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD),
+                                ),
                                 Span::styled(format!("  {place}"), theme::dim()),
                             ]),
                             Line::from(Span::styled(format!("   {snippet}"), Style::new().fg(theme::TEXT))),
@@ -77,7 +83,9 @@ impl FinderView {
                 let q = self.query.trim().to_lowercase();
                 self.bookmarks
                     .iter()
-                    .filter(|(id, note)| q.is_empty() || lesson_name(id).to_lowercase().contains(&q) || note.to_lowercase().contains(&q))
+                    .filter(|(id, note)| {
+                        q.is_empty() || lesson_name(id).to_lowercase().contains(&q) || note.to_lowercase().contains(&q)
+                    })
                     .map(|(id, note)| {
                         let first: String = note.lines().next().unwrap_or("").chars().take(width.saturating_sub(6)).collect();
                         let more = if note.lines().count() > 1 { " …" } else { "" };
@@ -186,7 +194,8 @@ impl FinderView {
             (_, 1) => " 1 result ".to_string(),
             (_, n) => format!(" {n} results "),
         };
-        let block = Block::bordered().title(Span::styled(count, theme::dim())).border_style(theme::dim()).padding(Padding::horizontal(1));
+        let block =
+            Block::bordered().title(Span::styled(count, theme::dim())).border_style(theme::dim()).padding(Padding::horizontal(1));
         if rows.is_empty() {
             let hint = match (&self.glossary, self.kind) {
                 (Err(e), _) => format!("The glossary couldn't be loaded: {e}"),
@@ -206,7 +215,10 @@ impl FinderView {
                 &mut state,
             );
         }
-        f.render_widget(Paragraph::new(Span::styled(" type to filter · ↑↓ choose · Enter open the lesson · Esc back", theme::dim())), foot);
+        f.render_widget(
+            Paragraph::new(Span::styled(" type to filter · ↑↓ choose · Enter open the lesson · Esc back", theme::dim())),
+            foot,
+        );
     }
 }
 

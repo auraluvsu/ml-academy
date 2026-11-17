@@ -38,13 +38,7 @@ fn majority(counts: &[usize]) -> usize {
 }
 
 /// The best (feature, threshold) for a set of rows, with its weighted Gini.
-pub fn best_split(
-    xs: &[Vec<f64>],
-    ys: &[usize],
-    rows: &[usize],
-    classes: usize,
-    min_leaf: usize,
-) -> Option<(usize, f64, f64)> {
+pub fn best_split(xs: &[Vec<f64>], ys: &[usize], rows: &[usize], classes: usize, min_leaf: usize) -> Option<(usize, f64, f64)> {
     let features = xs.first().map(|r| r.len()).unwrap_or(0);
     let n = rows.len();
     let mut best: Option<(usize, f64, f64)> = None;
@@ -104,7 +98,11 @@ impl Node {
         match self {
             Node::Leaf { class, .. } => *class,
             Node::Split { feature, threshold, left, right, .. } => {
-                if x[*feature] <= *threshold { left.predict(x) } else { right.predict(x) }
+                if x[*feature] <= *threshold {
+                    left.predict(x)
+                } else {
+                    right.predict(x)
+                }
             }
         }
     }

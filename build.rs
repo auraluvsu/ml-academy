@@ -52,18 +52,11 @@ fn main() {
 /// Convert a compiled resource file into a COFF object with the first
 /// `windres` that works.
 fn windres_to_coff(res: &Path, out: &Path) -> Result<(), String> {
-    let candidates: Vec<String> = env::var("WINDRES")
-        .ok()
-        .into_iter()
-        .chain(["x86_64-w64-mingw32-windres".to_string(), "windres".to_string()])
-        .collect();
+    let candidates: Vec<String> =
+        env::var("WINDRES").ok().into_iter().chain(["x86_64-w64-mingw32-windres".to_string(), "windres".to_string()]).collect();
     for tool in &candidates {
-        let status = Command::new(tool)
-            .args(["--input-format=res", "--output-format=coff", "-i"])
-            .arg(res)
-            .arg("-o")
-            .arg(out)
-            .status();
+        let status =
+            Command::new(tool).args(["--input-format=res", "--output-format=coff", "-i"]).arg(res).arg("-o").arg(out).status();
         match status {
             Ok(s) if s.success() => return Ok(()),
             Ok(s) => return Err(format!("{tool} failed ({s})")),

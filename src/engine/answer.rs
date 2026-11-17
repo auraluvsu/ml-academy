@@ -127,8 +127,7 @@ impl Answer {
                 Ok(Answer::Choice(c))
             }
             "text" => {
-                let forms: Vec<String> =
-                    rest.split('|').map(normalize_text).filter(|s| !s.is_empty()).collect();
+                let forms: Vec<String> = rest.split('|').map(normalize_text).filter(|s| !s.is_empty()).collect();
                 if forms.is_empty() {
                     return Err("text answer needs at least one accepted form".into());
                 }
@@ -200,9 +199,7 @@ impl Answer {
             Answer::Text(forms) => forms[0].clone(),
             Answer::Alg { expr, .. } => expr.clone(),
             Answer::Ineq { var, op, value } => format!("{var} {} {}", op.symbol(), fmt_num(*value)),
-            Answer::List { values, .. } => {
-                values.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>().join(", ")
-            }
+            Answer::List { values, .. } => values.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>().join(", "),
             Answer::Vector { values, .. } => {
                 format!("({})", values.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>().join(", "))
             }
@@ -246,11 +243,7 @@ impl Answer {
                     if !u.is_finite() {
                         return Verdict::Invalid("that doesn't evaluate to a finite number".into());
                     }
-                    if approx(u, *value, *tol) {
-                        Verdict::Correct
-                    } else {
-                        Verdict::Incorrect(num_nudge(u, *value, *tol))
-                    }
+                    if approx(u, *value, *tol) { Verdict::Correct } else { Verdict::Incorrect(num_nudge(u, *value, *tol)) }
                 }
             },
             Answer::Choice(c) => {
@@ -258,11 +251,7 @@ impl Answer {
                 if cleaned.len() != 1 {
                     return Verdict::Invalid("type a single letter, e.g. B".into());
                 }
-                if cleaned.to_ascii_uppercase().starts_with(*c) {
-                    Verdict::Correct
-                } else {
-                    Verdict::Incorrect(None)
-                }
+                if cleaned.to_ascii_uppercase().starts_with(*c) { Verdict::Correct } else { Verdict::Incorrect(None) }
             }
             Answer::Text(forms) => {
                 let n = normalize_text(input);
@@ -278,9 +267,7 @@ impl Answer {
                     if o == *op && approx(x, *value, DEFAULT_TOL) {
                         Verdict::Correct
                     } else if approx(x, *value, DEFAULT_TOL) {
-                        Verdict::Incorrect(Some(
-                            "right boundary number — check the direction and whether it is strict".into(),
-                        ))
+                        Verdict::Incorrect(Some("right boundary number — check the direction and whether it is strict".into()))
                     } else {
                         Verdict::Incorrect(None)
                     }
@@ -290,11 +277,7 @@ impl Answer {
                 Err(e) => Verdict::Invalid(e),
                 Ok(u) => {
                     if u.len() != values.len() {
-                        return Verdict::Incorrect(Some(format!(
-                            "expected {} number(s), you gave {}",
-                            values.len(),
-                            u.len()
-                        )));
+                        return Verdict::Incorrect(Some(format!("expected {} number(s), you gave {}", values.len(), u.len())));
                     }
                     if u.iter().zip(values).all(|(a, b)| approx(*a, *b, *tol)) {
                         Verdict::Correct
@@ -336,11 +319,7 @@ impl Answer {
 
 fn check_vector(expected: &[f64], tol: f64, u: &[f64]) -> Verdict {
     if u.len() != expected.len() {
-        return Verdict::Incorrect(Some(format!(
-            "expected a vector with {} components, you gave {}",
-            expected.len(),
-            u.len()
-        )));
+        return Verdict::Incorrect(Some(format!("expected a vector with {} components, you gave {}", expected.len(), u.len())));
     }
     let matches = |k: f64| u.iter().zip(expected).all(|(a, b)| approx(*a, k * b, tol));
     if matches(1.0) {
@@ -353,10 +332,7 @@ fn check_vector(expected: &[f64], tol: f64, u: &[f64]) -> Verdict {
     if let Some((a, b)) = u.iter().zip(expected).find(|(_, b)| b.abs() > 1e-9) {
         let k = a / b;
         if k.abs() > 1e-9 && matches(k) {
-            return Verdict::Incorrect(Some(format!(
-                "parallel to the answer but {} times as long",
-                fmt_num(k)
-            )));
+            return Verdict::Incorrect(Some(format!("parallel to the answer but {} times as long", fmt_num(k))));
         }
     }
     let right = u.iter().zip(expected).filter(|(a, b)| approx(**a, **b, tol)).count();
@@ -428,8 +404,7 @@ fn parse_matrix(input: &str) -> Result<Vec<Vec<f64>>, String> {
         }
         groups
     };
-    let rows: Vec<Vec<f64>> =
-        rows.iter().filter(|r| !r.trim().is_empty()).map(|r| parse_list(r)).collect::<Result<_, _>>()?;
+    let rows: Vec<Vec<f64>> = rows.iter().filter(|r| !r.trim().is_empty()).map(|r| parse_list(r)).collect::<Result<_, _>>()?;
     if rows.is_empty() {
         return Err("type the matrix row by row".into());
     }
@@ -458,7 +433,10 @@ fn check_interval(expected: &Interval, u: &Interval) -> Verdict {
     if (u.lo.is_infinite() && u.lo_closed) || (u.hi.is_infinite() && u.hi_closed) {
         return Verdict::Incorrect(Some("∞ is never included, so it always takes a round bracket".into()));
     }
-    match (same(u.lo, expected.lo) && same(u.hi, expected.hi), u.lo_closed == expected.lo_closed && u.hi_closed == expected.hi_closed) {
+    match (
+        same(u.lo, expected.lo) && same(u.hi, expected.hi),
+        u.lo_closed == expected.lo_closed && u.hi_closed == expected.hi_closed,
+    ) {
         (true, true) => Verdict::Correct,
         (true, false) => Verdict::Incorrect(Some(
             "right endpoints — check which ends are included: [ ] includes an end, ( ) excludes it".into(),
@@ -498,7 +476,8 @@ fn parse_interval(input: &str) -> Result<Interval, String> {
         Interval { lo: parse_endpoint(lo)?, hi: parse_endpoint(hi)?, lo_closed, hi_closed }
     } else {
         let s = s.replace('≤', "<=").replace('≥', ">=");
-        let ops: Vec<(usize, &str)> = s.match_indices("<=").chain(s.match_indices('<').filter(|(i, _)| !s[*i..].starts_with("<="))).collect();
+        let ops: Vec<(usize, &str)> =
+            s.match_indices("<=").chain(s.match_indices('<').filter(|(i, _)| !s[*i..].starts_with("<="))).collect();
         if ops.len() == 2 {
             // a < x <= b
             let mut ops = ops;
@@ -512,9 +491,8 @@ fn parse_interval(input: &str) -> Result<Interval, String> {
             }
             Interval { lo: parse_endpoint(lo)?, hi: parse_endpoint(hi)?, lo_closed: first.1 == "<=", hi_closed: second.1 == "<=" }
         } else {
-            let (_, op, v) = parse_ineq(&s).map_err(|_| {
-                "write an interval such as [0, 1) or (-inf, 3], or an inequality such as 0 <= x < 1".to_string()
-            })?;
+            let (_, op, v) = parse_ineq(&s)
+                .map_err(|_| "write an interval such as [0, 1) or (-inf, 3], or an inequality such as 0 <= x < 1".to_string())?;
             match op {
                 IneqOp::Gt | IneqOp::Ge => Interval { lo: v, hi: f64::INFINITY, lo_closed: op == IneqOp::Ge, hi_closed: false },
                 IneqOp::Lt | IneqOp::Le => {
@@ -565,12 +543,7 @@ fn num_nudge(u: f64, value: f64, tol: f64) -> Option<String> {
 
 /// Lower-case, strip whitespace and trailing full stops.
 pub fn normalize_text(s: &str) -> String {
-    s.chars()
-        .filter(|c| !c.is_whitespace())
-        .flat_map(|c| c.to_lowercase())
-        .collect::<String>()
-        .trim_end_matches('.')
-        .to_string()
+    s.chars().filter(|c| !c.is_whitespace()).flat_map(|c| c.to_lowercase()).collect::<String>().trim_end_matches('.').to_string()
 }
 
 /// Take the right-hand side if the learner typed something like `x = 5`.
@@ -606,8 +579,7 @@ pub fn parse_number(input: &str) -> Result<f64, String> {
     if parts.len() == 2 && parts[1].contains('/') {
         let whole_ok = parts[0].trim_start_matches('-').chars().all(|c| c.is_ascii_digit());
         let frac: Vec<&str> = parts[1].split('/').collect();
-        let frac_ok = frac.len() == 2
-            && frac.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+        let frac_ok = frac.len() == 2 && frac.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
         if whole_ok && frac_ok && !parts[0].trim_start_matches('-').is_empty() {
             let whole: f64 = parts[0].parse().map_err(|_| "I can't read that number".to_string())?;
             let n: f64 = frac[0].parse().unwrap_or(0.0);
@@ -629,11 +601,8 @@ fn parse_list(input: &str) -> Result<Vec<f64>, String> {
             c => c,
         })
         .collect();
-    let pieces: Vec<&str> = if cleaned.contains(',') {
-        cleaned.split(',').collect()
-    } else {
-        cleaned.split_whitespace().collect()
-    };
+    let pieces: Vec<&str> =
+        if cleaned.contains(',') { cleaned.split(',').collect() } else { cleaned.split_whitespace().collect() };
     let mut out = Vec::new();
     for p in pieces {
         let p = p.trim();
@@ -714,12 +683,9 @@ fn check_alg(reference: &str, forbid: &[String], input: &str) -> Verdict {
         Ok(e) => e,
         Err(e) => return Verdict::Invalid(format!("internal error in reference answer: {e}")),
     };
-    let extra: Vec<char> =
-        expr::variables(&user).into_iter().filter(|v| !expr::variables(&reference).contains(v)).collect();
+    let extra: Vec<char> = expr::variables(&user).into_iter().filter(|v| !expr::variables(&reference).contains(v)).collect();
     if !equivalent(&user, &reference) {
-        return Verdict::Incorrect(
-            extra.first().map(|v| format!("the answer shouldn't contain the letter '{v}'")),
-        );
+        return Verdict::Incorrect(extra.first().map(|v| format!("the answer shouldn't contain the letter '{v}'")));
     }
     let n = normalize_text(body);
     if forbid.iter().any(|f| normalize_text(f) == n) {
@@ -895,7 +861,15 @@ mod tests {
     fn matrices() {
         let a = spec("mat [[1, 2, 3], [4, 5, 6]]");
         assert_eq!(a, spec("mat 1, 2, 3; 4, 5, 6"));
-        for ok in ["[[1, 2, 3], [4, 5, 6]]", "[[1,2,3],[4,5,6]]", "1, 2, 3; 4, 5, 6", "[1 2 3; 4 5 6]", "((1, 2, 3), (4, 5, 6))", "A = [[2/2, 2, 3], [4, 5, 6]]", "1 2 3\n4 5 6"] {
+        for ok in [
+            "[[1, 2, 3], [4, 5, 6]]",
+            "[[1,2,3],[4,5,6]]",
+            "1, 2, 3; 4, 5, 6",
+            "[1 2 3; 4 5 6]",
+            "((1, 2, 3), (4, 5, 6))",
+            "A = [[2/2, 2, 3], [4, 5, 6]]",
+            "1 2 3\n4 5 6",
+        ] {
             assert!(a.check(ok).is_correct(), "{ok}");
         }
         assert_eq!(a.display(), "[[1, 2, 3], [4, 5, 6]]");
@@ -957,7 +931,20 @@ mod tests {
 
     #[test]
     fn every_answer_accepts_its_own_display() {
-        for s in ["num 5/8", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 2.5", "list 1, 2.5, -3", "vec 1, -2", "mat 1, 2; 3, 4", "set {2, -1}", "set {}", "interval (-inf, 2.5]"] {
+        for s in [
+            "num 5/8",
+            "num -3.5",
+            "mc C",
+            "text hello",
+            "alg 2x^2 - 3",
+            "ineq x <= 2.5",
+            "list 1, 2.5, -3",
+            "vec 1, -2",
+            "mat 1, 2; 3, 4",
+            "set {2, -1}",
+            "set {}",
+            "interval (-inf, 2.5]",
+        ] {
             let a = spec(s);
             assert!(a.check(&a.display()).is_correct(), "{s} -> {}", a.display());
         }
@@ -965,7 +952,19 @@ mod tests {
 
     #[test]
     fn every_answer_accepts_its_canonical_input() {
-        for s in ["num 1/3", "num -3.5", "mc C", "text hello", "alg 2x^2 - 3", "ineq x <= 1/3", "list 1/3, 2.5, -3", "vec 1/3, 0", "mat 1/3, 0; 0, 1/3", "set {1/3, 2/3}", "interval [1/3, inf)"] {
+        for s in [
+            "num 1/3",
+            "num -3.5",
+            "mc C",
+            "text hello",
+            "alg 2x^2 - 3",
+            "ineq x <= 1/3",
+            "list 1/3, 2.5, -3",
+            "vec 1/3, 0",
+            "mat 1/3, 0; 0, 1/3",
+            "set {1/3, 2/3}",
+            "interval [1/3, inf)",
+        ] {
             let a = spec(s);
             assert!(a.check(&a.canonical_input()).is_correct(), "{s} -> {}", a.canonical_input());
         }

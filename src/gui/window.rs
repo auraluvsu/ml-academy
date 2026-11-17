@@ -248,12 +248,12 @@ impl Gui {
     fn smoke_step(&mut self) {
         let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
         let script: &[(u32, &[KeyCode])] = &[
-            (2, &[KeyCode::Enter, KeyCode::Enter]),             // open the first lesson
-            (4, &[KeyCode::Char('p')]),                         // practise
+            (2, &[KeyCode::Enter, KeyCode::Enter]), // open the first lesson
+            (4, &[KeyCode::Char('p')]),             // practise
             (6, &[KeyCode::Char('1'), KeyCode::Char('2'), KeyCode::Enter]),
             (8, &[KeyCode::Esc, KeyCode::Esc, KeyCode::Char('6')]),
             (10, &[KeyCode::Down, KeyCode::Down, KeyCode::Down, KeyCode::Down, KeyCode::Enter]), // a capstone lab
-            (12, &[KeyCode::Char(' ')]),                        // train for a few ticks
+            (12, &[KeyCode::Char(' ')]),                                                         // train for a few ticks
             (22, &[KeyCode::Esc, KeyCode::Char('q')]),
         ];
         if self.ticks == 14 {
@@ -310,7 +310,8 @@ impl ApplicationHandler for Gui {
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 if let Some(shortcut) = keys::shortcut(&event.logical_key, self.mods) {
                     self.shortcut(shortcut);
-                } else if let Some(key) = keys::translate(&event.logical_key, event.text.as_ref().map(|t| t.as_str()), self.mods) {
+                } else if let Some(key) = keys::translate(&event.logical_key, event.text.as_ref().map(|t| t.as_str()), self.mods)
+                {
                     self.app.on_key(key);
                     self.dirty = true;
                 }
