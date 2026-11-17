@@ -240,50 +240,59 @@ mod tests {
         }
     }
 
+    /// Seeds tried for every generated problem.
+    const VARIANTS: u64 = 200;
+
+    /// Every problem as a learner could meet it: fixed problems once, and
+    /// generated ones for many seeds, labelled for failure messages.
+    fn instances(course: &Course) -> Vec<(String, Problem)> {
+        let mut out = Vec::new();
+        for l in course.lessons() {
+            for (i, p) in l.problems.iter().enumerate() {
+                let label = |seed: Option<u64>| match seed {
+                    Some(s) => format!("{} problem {} (seed {s})", l.id, i + 1),
+                    None => format!("{} problem {}", l.id, i + 1),
+                };
+                out.push((label(None), p.clone()));
+                if p.template.is_some() {
+                    out.extend((0..VARIANTS).map(|s| (label(Some(s)), p.variant(s))));
+                }
+            }
+        }
+        out
+    }
+
     #[test]
     fn every_stored_answer_is_accepted_by_its_own_validator() {
-        for l in course().lessons() {
-            for (i, p) in l.problems.iter().enumerate() {
-                for part in &p.parts {
-                    let input = part.answer.canonical_input();
-                    assert_eq!(
-                        part.answer.check(&input),
-                        Verdict::Correct,
-                        "{} problem {}: answer '{input}' rejected",
-                        l.id,
-                        i + 1
-                    );
-                    // and an obviously wrong answer must be rejected
-                    let wrong = match &part.answer {
-                        Answer::Num { value, tol } => format!("{}", value + 10.0 * tol.max(1.0) + 1.234),
-                        Answer::Choice(c) => (if *c == 'A' { "B" } else { "A" }).to_string(),
-                        Answer::Text(_) => "definitely-not-the-answer".to_string(),
-                        Answer::Alg { expr, .. } => format!("({expr}) + 1.37"),
-                        Answer::Ineq { var, op, value } => format!("{var} {} {}", op.symbol(), value + 7.5),
-                        Answer::List { values, .. } | Answer::Vector { values, .. } => {
-                            values.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", ")
-                        }
-                        Answer::Matrix { rows, .. } => rows
-                            .iter()
-                            .map(|r| r.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", "))
-                            .collect::<Vec<_>>()
-                            .join("; "),
-                        Answer::Set { values, .. } if values.is_empty() => "{3.21}".to_string(),
-                        Answer::Interval(i) => {
-                            let shift = |v: f64| if v.is_finite() { v + 3.21 } else { v };
-                            crate::engine::answer::Interval { lo: shift(i.lo), hi: shift(i.hi), ..*i }.canonical()
-                        }
-                        Answer::Set { values, .. } => {
-                            format!("{{{}}}", values.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", "))
-                        }
-                    };
-                    assert!(
-                        !part.answer.check(&wrong).is_correct(),
-                        "{} problem {}: wrong answer '{wrong}' accepted",
-                        l.id,
-                        i + 1
-                    );
-                }
+        for (at, p) in instances(&course()) {
+            for part in &p.parts {
+                let input = part.answer.canonical_input();
+                assert_eq!(part.answer.check(&input), Verdict::Correct, "{at}: answer '{input}' rejected");
+                // and an obviously wrong answer must be rejected
+                let wrong = match &part.answer {
+                    Answer::Num { value, tol } => format!("{}", value + 10.0 * tol.max(1.0) + 1.234),
+                    Answer::Choice(c) => (if *c == 'A' { "B" } else { "A" }).to_string(),
+                    Answer::Text(_) => "definitely-not-the-answer".to_string(),
+                    Answer::Alg { expr, .. } => format!("({expr}) + 1.37"),
+                    Answer::Ineq { var, op, value } => format!("{var} {} {}", op.symbol(), value + 7.5),
+                    Answer::List { values, .. } | Answer::Vector { values, .. } => {
+                        values.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", ")
+                    }
+                    Answer::Matrix { rows, .. } => rows
+                        .iter()
+                        .map(|r| r.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", "))
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                    Answer::Set { values, .. } if values.is_empty() => "{3.21}".to_string(),
+                    Answer::Interval(i) => {
+                        let shift = |v: f64| if v.is_finite() { v + 3.21 } else { v };
+                        crate::engine::answer::Interval { lo: shift(i.lo), hi: shift(i.hi), ..*i }.canonical()
+                    }
+                    Answer::Set { values, .. } => {
+                        format!("{{{}}}", values.iter().map(|v| format!("{}", v + 3.21)).collect::<Vec<_>>().join(", "))
+                    }
+                };
+                assert!(!part.answer.check(&wrong).is_correct(), "{at}: wrong answer '{wrong}' accepted");
             }
         }
     }
@@ -291,22 +300,17 @@ mod tests {
     #[test]
     fn verify_expressions_recompute_every_numeric_answer() {
         let mut verified = 0;
-        for l in course().lessons() {
-            for (i, p) in l.problems.iter().enumerate() {
-                for part in &p.parts {
-                    let Some(v) = &part.verify else { continue };
-                    let computed = expr::eval_str(v).unwrap_or_else(|e| panic!("{} problem {}: verify '{v}': {e}", l.id, i + 1));
-                    match &part.answer {
-                        Answer::Num { value, tol } => assert!(
-                            (computed - value).abs() <= tol.max(1e-9),
-                            "{} problem {}: stated answer {value} but '{v}' = {computed}",
-                            l.id,
-                            i + 1
-                        ),
-                        other => panic!("{} problem {}: V: only applies to num answers, found {other:?}", l.id, i + 1),
+        for (at, p) in instances(&course()) {
+            for part in &p.parts {
+                let Some(v) = &part.verify else { continue };
+                let computed = expr::eval_str(v).unwrap_or_else(|e| panic!("{at}: verify '{v}': {e}"));
+                match &part.answer {
+                    Answer::Num { value, tol } => {
+                        assert!((computed - value).abs() <= tol.max(1e-9), "{at}: stated answer {value} but '{v}' = {computed}")
                     }
-                    verified += 1;
+                    other => panic!("{at}: V: only applies to num answers, found {other:?}"),
                 }
+                verified += 1;
             }
         }
         assert!(verified >= 120, "expected most numeric answers to carry a verify line, found {verified}");
@@ -314,14 +318,12 @@ mod tests {
 
     #[test]
     fn multiple_choice_answers_point_at_real_options() {
-        for l in course().lessons() {
-            for (i, p) in l.problems.iter().enumerate() {
-                for part in &p.parts {
-                    if let Answer::Choice(c) = part.answer {
-                        let idx = (c as u8 - b'A') as usize;
-                        assert!(p.options.len() >= 2, "{} problem {} needs options", l.id, i + 1);
-                        assert!(idx < p.options.len(), "{} problem {}: option {c} does not exist", l.id, i + 1);
-                    }
+        for (at, p) in instances(&course()) {
+            for part in &p.parts {
+                if let Answer::Choice(c) = part.answer {
+                    let idx = (c as u8 - b'A') as usize;
+                    assert!(p.options.len() >= 2, "{at} needs options");
+                    assert!(idx < p.options.len(), "{at}: option {c} does not exist");
                 }
             }
         }
