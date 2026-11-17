@@ -140,8 +140,12 @@ fn tokenize(src: &str) -> Result<Vec<Tok>, String> {
             }
             c if c.is_ascii_alphabetic() => {
                 // Greedily match a known name, otherwise a one-letter variable.
+                // (only as far ahead as the longest name, so a long run of
+                // letters is still tokenised in linear time)
+                let longest = NAMES.iter().map(|(n, _)| n.len()).max().unwrap_or(0);
                 let rest: String = chars[i..]
                     .iter()
+                    .take(longest)
                     .take_while(|c| c.is_ascii_alphanumeric())
                     .collect::<String>()
                     .to_ascii_lowercase();
