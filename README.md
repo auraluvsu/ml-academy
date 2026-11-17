@@ -1,9 +1,13 @@
 # ML Academy
 
-A self-paced course that runs entirely in your terminal: from Foundation GCSE
-maths to building and training neural networks from scratch. One native Linux
-binary, no network access, no runtime dependencies. Every lesson, practice
-problem, dataset and model is compiled into the executable.
+A self-paced course from Foundation GCSE maths to building and training
+neural networks from scratch. It runs offline with no runtime dependencies:
+every lesson, practice problem, dataset and model is compiled into the
+executable. There are two front-ends over the same course:
+
+- **`ml-academy`** — a terminal application for Linux
+- **`ml-academy.exe`** — a Windows desktop application with the same screens
+  and keys, in its own window, in charcoal (`#0d0d0d`) and jade (`#00a86b`)
 
 - **50 lessons** in six modules, each with worked examples and ASCII diagrams
 - **369 practice problems** with instant validation, progressive hints and
@@ -40,6 +44,31 @@ ml-academy --reset-progress   # delete saved progress (a .bak copy is kept)
 Progress is saved to `~/.local/share/ml-academy/progress.json`
 (`ML_ACADEMY_DATA_DIR` overrides the directory).
 
+## Windows application
+
+`ml-academy.exe` is a single self-contained file for 64-bit Windows 10/11 —
+no installer and no console window. It draws the same character grid as the
+terminal version with an embedded font, so the layout and controls are
+identical. Progress is saved to `%APPDATA%\ml-academy\progress.json`.
+
+Extra keys in the window: `Ctrl` `+` / `Ctrl` `-` / `Ctrl` `0` zoom, `F11`
+full screen.
+
+Every push to `master` rebuilds it: download `ml-academy-windows` from the
+latest run of the **Build** workflow under the repository's *Actions* tab.
+
+To build it yourself on Linux (cross-compiling with zig as the linker):
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+cargo install cargo-zigbuild          # needs zig: https://ziglang.org/download
+./scripts/build-windows.sh            # produces dist/windows/ml-academy.exe
+```
+
+On Windows itself, `cargo build --release --features gui --bin ml-academy-gui`
+works with the standard Rust toolchain. The same front-end also runs on Linux
+(`cargo run --release --features gui --bin ml-academy-gui`).
+
 ## Curriculum
 
 | Module | Topic |
@@ -55,18 +84,26 @@ Progress is saved to `~/.local/share/ml-academy/progress.json`
 
 ```
 content/            lesson text and problems, one .md file per chapter (embedded with include_str!)
-src/main.rs         entry point: argument handling, terminal set-up and tear-down
+src/lib.rs          the shared library: everything below except the two entry points
+src/main.rs         terminal entry point: argument handling, terminal set-up and tear-down
+src/bin/ml-academy-gui.rs   window entry point (feature "gui")
 src/cli.rs          --outline, --progress, --selftest, --reset-progress
 src/progress.rs     JSON progress store (atomic writes, corrupt-file backup)
 src/curriculum/     course structure and the chapter-file parser
 src/engine/         expression parser, answer validators, linear algebra, statistics, calculus, RNG
 src/ml/             linear regression, logistic regression, MLP + backprop, optimizers, k-NN, k-means, decision tree, datasets
 src/labs/           the 13 interactive sandboxes
-src/ui/             application loop, course map, lesson reader, practice screen, widgets
+src/ui/             screens shared by both front-ends: course map, lesson reader, practice, widgets
+src/gui/            the window front-end: colour scheme, pixel renderer, key mapping, event loop
+assets/fonts/       Adwaita Mono (SIL Open Font License), embedded in the window front-end
+assets/windows/     icon and version resources for the .exe
+scripts/            build-windows.sh
+.github/workflows/  build.yml: test, then build both binaries on every push to master
 ```
 
 Dependencies: `ratatui` (with its `crossterm` backend), `serde`, `serde_json`.
-All pure Rust — no OpenSSL, no C libraries beyond libc.
+The window front-end adds `winit`, `softbuffer` and `fontdue`, only when the
+`gui` feature is enabled. All pure Rust — no OpenSSL, no C libraries.
 
 ## Writing content
 
@@ -97,10 +134,15 @@ compared with the stated answer.
 ```sh
 cargo check
 cargo test                    # unit tests for the solvers, models, labs, UI and content
+cargo test --features gui     # ...plus the window renderer, colour scheme and key mapping
 cargo build --release
 ./target/release/ml-academy --selftest
 ```
 
 The tests check every hand-derived gradient (linear regression, logistic
 regression, the MLP, the backprop stepper and the lab landscapes) against
-numerical differentiation.
+numerical differentiation. For the window front-end they check, among other
+things, that box-drawing lines join without gaps, that every character any
+screen can show has a glyph, and that the scheme really is `#0d0d0d` and
+`#00a86b`. `ml-academy-gui --smoke-test` opens a hidden window, drives a
+lesson, a practice problem and a lab, and reports how many frames it presented.
