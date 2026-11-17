@@ -139,8 +139,7 @@ fn show_progress(out: &mut dyn Write) -> std::io::Result<()> {
 fn reset(out: &mut dyn Write) -> std::io::Result<()> {
     let path = progress::default_path();
     if path.exists() {
-        let backup = path.with_extension("json.bak");
-        std::fs::copy(&path, &backup)?;
+        let backup = progress::backup(&path)?;
         Store::reset(&path)?;
         writeln!(out, "Progress reset. A backup was kept at {}", backup.display())
     } else {
