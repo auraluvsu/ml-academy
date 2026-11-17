@@ -6,10 +6,17 @@ description = "A self-paced course: from GCSE maths to neural networks built fro
 license = "MIT"
 default-run = "ml-academy"
 
+[features]
+# The native-window front-end (used for the Windows application).
+gui = ["dep:winit", "dep:softbuffer", "dep:fontdue"]
+
 [dependencies]
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+fontdue = { version = "0.9.5", optional = true }
+softbuffer = { version = "0.4.8", optional = true }
+winit = { version = "0.30.13", optional = true }
 
 [[bin]]
 name = "ml-academy"
