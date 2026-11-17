@@ -18,6 +18,8 @@ executable. There are two front-ends over the same course:
   lists 63 key terms with one-line definitions and links to their lessons
 - **Bookmarks and notes**: in a lesson, `m` bookmarks it and `e` keeps a note
   on it; `m` on the course map lists your bookmarks
+- **Statistics**: `s` on the course map shows your streak, time spent,
+  problems solved per day, accuracy by module and the lessons to revisit
 - **Three capstone models in pure Rust**: a linear regressor, a logistic
   classifier and a multi-layer perceptron with hand-written backpropagation
 
