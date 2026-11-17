@@ -196,8 +196,12 @@ impl Store {
         self.save();
     }
 
-    /// Write atomically: to a temporary file first, then rename over the old one.
+    /// Write atomically: to a temporary file first, then rename over the old
+    /// one. Whatever is on disk is merged in first, so another copy of the
+    /// app running at the same time (the terminal and window front-ends, or
+    /// two terminals) doesn't lose its progress when this one saves.
     pub fn save(&mut self) {
+        self.merge_from_disk();
         self.data.updated_at = now();
         let result = (|| -> std::io::Result<()> {
             if let Some(dir) = self.path.parent() {
@@ -209,6 +213,20 @@ impl Store {
             std::fs::rename(&tmp, &self.path)
         })();
         self.last_error = result.err().map(|e| format!("could not save progress to {}: {e}", self.path.display()));
+    }
+
+    /// Merge the file's current contents into memory. A missing or
+    /// unreadable file is ignored: `load` already reported and backed it up.
+    fn merge_from_disk(&mut self) {
+        let Ok(text) = std::fs::read_to_string(&self.path) else { return };
+        let Ok(mut theirs) = serde_json::from_str::<Progress>(&text) else { return };
+        if theirs.version < self.data.version {
+            // positions from an older copy can't be trusted against our ids
+            for lesson in theirs.lessons.values_mut() {
+                lesson.solved.retain(|key| !key.starts_with(INDEX_PREFIX));
+            }
+        }
+        self.data.merge(&theirs);
     }
 
     pub fn reset(path: &Path) -> std::io::Result<bool> {
@@ -468,6 +486,40 @@ mod tests {
         let path = temp_path("fresh");
         let s = Store::load(path.clone());
         assert_eq!(s.data.version, FORMAT_VERSION);
+    }
+
+    #[test]
+    fn two_stores_on_one_file_keep_both_sets_of_changes() {
+        let path = temp_path("concurrent");
+        let mut terminal = Store::load(path.clone());
+        let mut window = Store::load(path.clone());
+
+        terminal.mark_read("a");
+        terminal.mark_solved("a", "q1", 5);
+        terminal.record_attempt("a", 3, 5);
+        assert!(terminal.complete_mission("linreg", "converge"));
+
+        // the window app started before any of that was saved
+        window.mark_solved("a", "q2", 5);
+        window.mark_solved("b", "q9", 5);
+        window.record_attempt("a", 1, 5);
+        assert!(window.complete_mission("linreg", "overfit"));
+        window.visit_lab("mlp");
+
+        terminal.mark_solved("a", "q3", 5);
+        assert!(terminal.last_error.is_none() && window.last_error.is_none());
+
+        let merged = Store::load(path.clone());
+        let a = merged.lesson("a").unwrap();
+        assert!(a.read);
+        assert_eq!(a.solved.iter().map(String::as_str).collect::<Vec<_>>(), vec!["q1", "q2", "q3"]);
+        assert_eq!(a.best_score, 3);
+        assert!(merged.is_solved("b", "q9"));
+        assert!(merged.mission_done("linreg", "converge") && merged.mission_done("linreg", "overfit"));
+        assert_eq!(merged.data.labs["mlp"].visits, 1);
+        // the saving copy also sees the other's progress in memory
+        assert!(terminal.is_solved("b", "q9"));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
     #[test]
