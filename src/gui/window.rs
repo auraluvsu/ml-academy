@@ -1,0 +1,309 @@
+//! The application window and its event loop.
+
+use super::render::{self, Fonts, Frame};
+use super::{keys, palette};
+use crate::curriculum::Course;
+use crate::progress::{self, Store};
+use crate::ui::{App, theme};
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::num::NonZeroU32;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use winit::application::ApplicationHandler;
+use winit::dpi::PhysicalSize;
+use winit::event::{ElementState, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::ModifiersState;
+use winit::window::{Fullscreen, Icon, Window, WindowId};
+
+/// Font size in pixels at 100 % display scaling and 100 % zoom.
+const BASE_PX: f32 = 17.0;
+/// Margin between the window edge and the character grid, before scaling.
+const PAD: f32 = 8.0;
+const TICK: Duration = Duration::from_millis(50);
+const DEFAULT_GRID: (u16, u16) = (120, 36);
+const MIN_GRID: (u16, u16) = (80, 24);
+const ZOOM_RANGE: (f32, f32) = (0.6, 2.5);
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Options {
+    /// Create the window hidden, drive a few screens, then exit. Used to
+    /// check that window creation, rendering and presentation all work.
+    pub smoke_test: bool,
+}
+
+type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
+
+struct Gui {
+    app: App,
+    terminal: Terminal<TestBackend>,
+    fonts: Fonts,
+    window: Option<Rc<Window>>,
+    surface: Option<Surface>,
+    mods: ModifiersState,
+    zoom: f32,
+    scale: f64,
+    dirty: bool,
+    next_tick: Instant,
+    frames: u32,
+    ticks: u32,
+    smoke_test: bool,
+    error: Option<String>,
+}
+
+impl Gui {
+    fn pad(&self) -> usize {
+        (PAD * self.scale as f32).round() as usize
+    }
+
+    fn apply_font_size(&mut self) {
+        self.fonts.set_px(BASE_PX * self.scale as f32 * self.zoom);
+        self.dirty = true;
+    }
+
+    /// Size the new window for the default grid, shrunk to fit small screens.
+    fn initial_size(&self, window: &Window) -> PhysicalSize<u32> {
+        let (mut cols, mut rows) = DEFAULT_GRID;
+        if let Some(monitor) = window.current_monitor() {
+            let screen = monitor.size();
+            if screen.width > 0 && screen.height > 0 {
+                let fit = render::grid_size(
+                    &self.fonts,
+                    (screen.width as f32 * 0.96) as usize,
+                    (screen.height as f32 * 0.86) as usize,
+                    self.pad(),
+                );
+                cols = cols.min(fit.0).max(MIN_GRID.0);
+                rows = rows.min(fit.1).max(MIN_GRID.1);
+            }
+        }
+        let (w, h) = render::pixel_size(&self.fonts, cols, rows, self.pad());
+        PhysicalSize::new(w as u32, h as u32)
+    }
+
+    fn create_window(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+        let icon = Icon::from_rgba(render::icon_rgba(64), 64, 64).ok();
+        let attributes = Window::default_attributes().with_title("ML Academy").with_visible(false).with_window_icon(icon);
+        // The taskbar and Alt+Tab use a separate, larger icon on Windows.
+        #[cfg(windows)]
+        let attributes = {
+            use winit::platform::windows::WindowAttributesExtWindows;
+            attributes.with_taskbar_icon(Icon::from_rgba(render::icon_rgba(256), 256, 256).ok())
+        };
+        let window = Rc::new(event_loop.create_window(attributes).map_err(|e| format!("could not create a window: {e}"))?);
+        self.scale = window.scale_factor();
+        self.apply_font_size();
+        let _ = window.request_inner_size(self.initial_size(&window));
+        let (min_w, min_h) = render::pixel_size(&self.fonts, MIN_GRID.0, MIN_GRID.1, self.pad());
+        window.set_min_inner_size(Some(PhysicalSize::new(min_w as u32, min_h as u32)));
+
+        let context = softbuffer::Context::new(window.clone()).map_err(|e| format!("could not open the display: {e}"))?;
+        let surface =
+            softbuffer::Surface::new(&context, window.clone()).map_err(|e| format!("could not create a drawing surface: {e}"))?;
+        if !self.smoke_test {
+            window.set_visible(true);
+        }
+        window.request_redraw();
+        self.surface = Some(surface);
+        self.window = Some(window);
+        Ok(())
+    }
+
+    fn redraw(&mut self) -> Result<(), String> {
+        let pad = self.pad();
+        let Gui { app, terminal, fonts, window, surface, frames, .. } = self;
+        let (Some(window), Some(surface)) = (window.as_ref(), surface.as_mut()) else { return Ok(()) };
+        let size = window.inner_size();
+        let (Some(width), Some(height)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
+            return Ok(()); // minimised
+        };
+        let (w, h) = (size.width as usize, size.height as usize);
+
+        // Lay the screens out on however many character cells fit.
+        let (cols, rows) = render::grid_size(fonts, w, h, pad);
+        let area = terminal.backend().buffer().area;
+        if (area.width, area.height) != (cols, rows) {
+            terminal.backend_mut().resize(cols, rows);
+        }
+        terminal.draw(|f| app.draw(f)).map_err(|e| format!("drawing failed: {e}"))?;
+
+        // Centre the grid in whatever space is left over.
+        let (grid_w, grid_h) = render::pixel_size(fonts, cols, rows, 0);
+        let offset = (w.saturating_sub(grid_w) / 2, h.saturating_sub(grid_h) / 2);
+
+        surface.resize(width, height).map_err(|e| format!("could not resize the surface: {e}"))?;
+        let mut buffer = surface.buffer_mut().map_err(|e| format!("could not access the frame buffer: {e}"))?;
+        render::paint(terminal.backend().buffer(), fonts, &mut Frame { pixels: &mut buffer, width: w, height: h }, offset);
+        buffer.present().map_err(|e| format!("could not present the frame: {e}"))?;
+        *frames += 1;
+        Ok(())
+    }
+
+    fn shortcut(&mut self, shortcut: keys::Shortcut) {
+        match shortcut {
+            keys::Shortcut::ZoomIn => self.zoom = (self.zoom * 1.1).min(ZOOM_RANGE.1),
+            keys::Shortcut::ZoomOut => self.zoom = (self.zoom / 1.1).max(ZOOM_RANGE.0),
+            keys::Shortcut::ZoomReset => self.zoom = 1.0,
+            keys::Shortcut::ToggleFullscreen => {
+                if let Some(window) = &self.window {
+                    let next = if window.fullscreen().is_some() { None } else { Some(Fullscreen::Borderless(None)) };
+                    window.set_fullscreen(next);
+                }
+            }
+        }
+        self.apply_font_size();
+    }
+
+    /// In smoke-test mode, walk through a lesson, a practice problem and a
+    /// lab so several different screens get rendered and presented.
+    fn smoke_step(&mut self) {
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        let script: &[(u32, &[KeyCode])] = &[
+            (2, &[KeyCode::Enter, KeyCode::Enter]),             // open the first lesson
+            (4, &[KeyCode::Char('p')]),                         // practise
+            (6, &[KeyCode::Char('1'), KeyCode::Char('2'), KeyCode::Enter]),
+            (8, &[KeyCode::Esc, KeyCode::Esc, KeyCode::Char('6')]),
+            (10, &[KeyCode::Down, KeyCode::Down, KeyCode::Down, KeyCode::Down, KeyCode::Enter]), // a capstone lab
+            (12, &[KeyCode::Char(' ')]),                        // train for a few ticks
+            (22, &[KeyCode::Esc, KeyCode::Char('q')]),
+        ];
+        for (at, keys) in script {
+            if *at == self.ticks {
+                for code in *keys {
+                    self.app.on_key(key(*code));
+                }
+                self.dirty = true;
+            }
+        }
+        if self.ticks > 40 {
+            self.error = Some("the smoke test did not finish".into());
+            self.app.quit = true;
+        }
+    }
+
+    fn fail(&mut self, event_loop: &ActiveEventLoop, message: String) {
+        self.error = Some(message);
+        self.finish(event_loop);
+    }
+
+    fn finish(&mut self, event_loop: &ActiveEventLoop) {
+        self.app.store.save();
+        event_loop.exit();
+    }
+}
+
+impl ApplicationHandler for Gui {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_none() {
+            if let Err(e) = self.create_window(event_loop) {
+                self.fail(event_loop, e);
+            }
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => self.finish(event_loop),
+            WindowEvent::Resized(_) => self.dirty = true,
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                self.scale = scale_factor;
+                self.apply_font_size();
+            }
+            WindowEvent::ModifiersChanged(mods) => self.mods = mods.state(),
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                if let Some(shortcut) = keys::shortcut(&event.logical_key, self.mods) {
+                    self.shortcut(shortcut);
+                } else if let Some(key) = keys::translate(&event.logical_key, event.text.as_ref().map(|t| t.as_str()), self.mods) {
+                    self.app.on_key(key);
+                    self.dirty = true;
+                }
+            }
+            WindowEvent::RedrawRequested => {
+                if let Err(e) = self.redraw() {
+                    self.fail(event_loop, e);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let now = Instant::now();
+        if now >= self.next_tick {
+            self.next_tick = now + TICK;
+            self.ticks += 1;
+            self.dirty |= self.app.tick();
+            if self.smoke_test {
+                self.smoke_step();
+            }
+        }
+        if self.app.quit {
+            self.finish(event_loop);
+            return;
+        }
+        if std::mem::take(&mut self.dirty) {
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+        }
+        event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_tick));
+    }
+}
+
+/// Open the window and run until the learner quits. On success returns a
+/// one-line report (what was rendered), which the smoke test prints.
+pub fn run(options: Options) -> Result<String, String> {
+    theme::set_skin(theme::Skin::Jade);
+    let course = Course::load().map_err(|e| format!("the embedded course failed to load: {e}"))?;
+    let path = if options.smoke_test {
+        // never touch real progress during a self-check
+        std::env::temp_dir().join(format!("ml-academy-smoke-{}", std::process::id())).join("progress.json")
+    } else {
+        progress::default_path()
+    };
+    let store = Store::load(path);
+    let (cols, rows) = DEFAULT_GRID;
+    let terminal = Terminal::new(TestBackend::new(cols, rows)).map_err(|e| e.to_string())?;
+
+    let mut gui = Gui {
+        app: App::new(course, store),
+        terminal,
+        fonts: Fonts::new(BASE_PX),
+        window: None,
+        surface: None,
+        mods: ModifiersState::empty(),
+        zoom: 1.0,
+        scale: 1.0,
+        dirty: true,
+        next_tick: Instant::now() + TICK,
+        frames: 0,
+        ticks: 0,
+        smoke_test: options.smoke_test,
+        error: None,
+    };
+    let event_loop = EventLoop::new().map_err(|e| format!("could not start the event loop: {e}"))?;
+    event_loop.run_app(&mut gui).map_err(|e| format!("the event loop failed: {e}"))?;
+
+    if options.smoke_test {
+        let _ = std::fs::remove_dir_all(gui.app.store.path.parent().unwrap_or(&gui.app.store.path));
+    }
+    if let Some(e) = gui.error.take().or_else(|| gui.app.store.last_error.take()) {
+        return Err(e);
+    }
+    if options.smoke_test && gui.frames == 0 {
+        return Err("the smoke test presented no frames".into());
+    }
+    let area = gui.terminal.backend().buffer().area;
+    Ok(format!(
+        "{} frames presented on a {}x{} grid of {}x{} px cells; background #{:06x}, accent #{:06x}",
+        gui.frames,
+        area.width,
+        area.height,
+        gui.fonts.cell_w,
+        gui.fonts.cell_h,
+        palette::pack(palette::CHARCOAL),
+        palette::pack(palette::JADE),
+    ))
+}

@@ -22,6 +22,11 @@ winit = { version = "0.30.13", optional = true }
 name = "ml-academy"
 path = "src/main.rs"
 
+[[bin]]
+name = "ml-academy-gui"
+path = "src/bin/ml-academy-gui.rs"
+required-features = ["gui"]
+
 [profile.release]
 opt-level = 3
 lto = true

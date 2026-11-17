@@ -3,12 +3,16 @@
 //!
 //! * `palette` maps the screens' colours onto the scheme,
 //! * `render` paints the cell grid with an embedded font,
-//! * `keys` turns key presses into the events the screens expect.
+//! * `keys` turns key presses into the events the screens expect,
+//! * `window` owns the window and the event loop.
 
 pub mod keys;
 pub mod palette;
 pub mod png;
 pub mod render;
+mod window;
+
+pub use window::{Options, run};
 
 #[cfg(test)]
 mod tests {
