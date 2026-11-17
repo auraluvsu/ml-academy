@@ -42,7 +42,7 @@ fn run_tui() -> ExitCode {
     let result = ui::run(&mut terminal, &mut app);
     ratatui::restore();
 
-    app.store.save();
+    app.finish();
     match (result, app.store.last_error.take()) {
         (Err(e), _) => {
             eprintln!("ml-academy: terminal error: {e}");

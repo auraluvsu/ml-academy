@@ -255,7 +255,7 @@ impl Gui {
 
     fn finish(&mut self, event_loop: &ActiveEventLoop) {
         self.save_settings();
-        self.app.store.save();
+        self.app.finish();
         event_loop.exit();
     }
 }
