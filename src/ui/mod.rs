@@ -3,21 +3,27 @@
 pub mod clipboard;
 pub mod exam;
 pub mod finder;
+pub mod hits;
 pub mod home;
+pub mod keymap;
 pub mod lesson;
 pub mod markdown;
 pub mod practice;
 pub mod settings;
+pub mod shortcuts;
 #[cfg(test)]
 mod snapshots;
 pub mod stats;
 pub mod theme;
+pub mod vector;
 pub mod widgets;
 
 use crate::curriculum::Course;
 use crate::labs::{self, Lab};
 use crate::progress::Store;
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{
+    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -39,6 +45,8 @@ pub enum Action {
     OpenBookmarks,
     OpenStats,
     OpenSettings,
+    /// A review session with the problems due today.
+    OpenReview,
     OpenPractice(String),
     OpenLab(String),
     /// The end-of-module exam for a module (an index into `course.modules`).
@@ -46,6 +54,8 @@ pub enum Action {
     Help,
     ExportProgress,
     ImportProgress,
+    /// Read `settings.json` again (after editing it by hand).
+    ReloadSettings,
 }
 
 enum Screen {
@@ -64,7 +74,8 @@ pub struct App {
     home: home::Home,
     stack: Vec<Screen>,
     toast: Option<(String, Instant)>,
-    show_help: bool,
+    /// The help overlay, if open, and how far it is scrolled.
+    help: Option<u16>,
     pub quit: bool,
     total_missions: usize,
     /// The file the course map's export and import keys use.
@@ -72,6 +83,8 @@ pub struct App {
     activity: Activity,
     /// Preferences from `settings.json`, beside the progress file.
     pub settings: crate::settings::SettingsFile,
+    /// Key remaps from the settings.
+    keymap: keymap::Keymap,
 }
 
 /// Active time not yet written to the store.
@@ -100,17 +113,35 @@ impl App {
             home,
             stack: Vec::new(),
             toast,
-            show_help: false,
+            help: None,
             quit: false,
             total_missions: labs::total_missions(),
             transfer_path: crate::progress::transfer_path(),
             activity: Activity { last_key: Instant::now(), unsaved: 0.0 },
+            keymap: keymap::Keymap::from_settings(&settings.settings.keys),
             settings,
         }
     }
 
     fn toast(&mut self, text: impl Into<String>) {
         self.toast = Some((text.into(), Instant::now()));
+    }
+
+    /// Whether the terminal app should capture the mouse.
+    pub fn terminal_mouse(&self) -> bool {
+        self.settings.settings.terminal_mouse
+    }
+
+    /// Whether the current screen is taking typed text (an answer, a
+    /// search or a note), so plain letters mustn't be remapped.
+    fn typing(&self) -> bool {
+        match self.stack.last() {
+            Some(Screen::Practice(view)) => view.typing(),
+            Some(Screen::Exam(view)) => view.typing(),
+            Some(Screen::Lesson(view)) => view.typing(),
+            Some(Screen::Finder(_)) => true,
+            _ => false,
+        }
     }
 
     /// Text pasted into the app (from the terminal or the window's
@@ -159,8 +190,26 @@ impl App {
             self.quit = true;
             return;
         }
-        if self.show_help {
-            self.show_help = false;
+        let key = self.keymap.apply(key, self.typing());
+        self.press(key);
+    }
+
+    /// Handle a key after any remapping. Clicks press keys this way, so a
+    /// learner's remaps never change what a click does.
+    fn press(&mut self, key: KeyEvent) {
+        if let Some(scroll) = self.help.as_mut() {
+            // the help scrolls; anything else closes it
+            match key.code {
+                KeyCode::Down | KeyCode::Char('j') => *scroll = scroll.saturating_add(1),
+                KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
+                KeyCode::PageDown | KeyCode::Char(' ') => *scroll = scroll.saturating_add(10),
+                KeyCode::PageUp => *scroll = scroll.saturating_sub(10),
+                _ => self.help = None,
+            }
+            return;
+        }
+        if key.code == KeyCode::F(1) {
+            self.help = Some(0);
             return;
         }
         let action = match self.stack.last_mut() {
@@ -201,6 +250,64 @@ impl App {
         }
     }
 
+    /// A mouse event at a cell of the screen as last drawn. A left click does
+    /// what the clicked region says (see `hits`); the wheel scrolls.
+    pub fn on_mouse(&mut self, event: MouseEvent) {
+        let (column, row) = (event.column, event.row);
+        match event.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                if self.help.is_some() {
+                    self.help = None;
+                    return;
+                }
+                self.note_activity();
+                match hits::at(column, row) {
+                    Some(hits::Click::Keys(keys)) => keys.into_iter().for_each(|k| self.press(k)),
+                    Some(hits::Click::Control { index, keys }) => {
+                        if let Some(Screen::Lab { lab, .. }) = self.stack.last_mut()
+                            && let Some(params) = lab.controls()
+                            && index < params.items.len()
+                        {
+                            params.selected = index;
+                        }
+                        keys.into_iter().for_each(|k| self.press(k));
+                    }
+                    Some(hits::Click::Do(action)) => {
+                        self.apply(action);
+                        self.record_missions();
+                    }
+                    Some(hits::Click::Plot { rect, xr, yr }) => {
+                        if let Some(Screen::Lab { lab, .. }) = self.stack.last_mut() {
+                            let (x, y) = hits::world(rect, xr, yr, column, row);
+                            if lab.on_plot_click(x, y) {
+                                self.record_missions();
+                            }
+                        }
+                    }
+                    None => {}
+                }
+            }
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                let up = event.kind == MouseEventKind::ScrollUp;
+                if let Some(scroll) = self.help.as_mut() {
+                    *scroll = if up { scroll.saturating_sub(3) } else { scroll.saturating_add(3) };
+                    return;
+                }
+                let (key, times) = match self.stack.last() {
+                    Some(Screen::Lesson(_)) => (if up { KeyCode::Up } else { KeyCode::Down }, 3),
+                    Some(Screen::Practice(_)) => (if up { KeyCode::PageUp } else { KeyCode::PageDown }, 1),
+                    Some(Screen::Exam(_)) => (if up { KeyCode::PageUp } else { KeyCode::PageDown }, 1),
+                    Some(Screen::Lab { .. }) => return,
+                    _ => (if up { KeyCode::Up } else { KeyCode::Down }, 1),
+                };
+                for _ in 0..times {
+                    self.press(KeyEvent::from(key));
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub(crate) fn apply(&mut self, action: Action) {
         match action {
             Action::OpenSearch => self.stack.push(Screen::Finder(finder::FinderView::new(finder::Kind::Search, &self.course))),
@@ -213,9 +320,41 @@ impl App {
                 self.stack.push(Screen::Stats(stats::StatsView::new()));
             }
             Action::OpenSettings => self.stack.push(Screen::Settings(settings::SettingsView::new())),
+            Action::OpenReview => {
+                let today = crate::progress::day_number();
+                let due: Vec<(String, String)> = self
+                    .store
+                    .due_reviews(&self.course, today)
+                    .into_iter()
+                    .take(crate::progress::REVIEW_SESSION)
+                    .map(|c| (c.lesson.clone(), c.problem.clone()))
+                    .collect();
+                if due.is_empty() {
+                    self.toast(match self.store.next_review_day(today) {
+                        Some(day) if day == today + 1 => "Nothing to review today. Next review: tomorrow.".to_string(),
+                        Some(day) => format!("Nothing to review today. Next review: in {} days.", day - today),
+                        None => "Nothing to review yet: practise a lesson and its problems join the queue.".to_string(),
+                    });
+                } else {
+                    let view = practice::PracticeView::review(&self.course, &due, crate::progress::now_ms());
+                    self.stack.push(Screen::Practice(view));
+                }
+            }
             Action::None => {}
             Action::Quit => self.quit = true,
-            Action::Help => self.show_help = true,
+            Action::Help => self.help = Some(0),
+            Action::ReloadSettings => {
+                let path = self.settings.path.clone();
+                self.settings = crate::settings::SettingsFile::load(path);
+                theme::set_theme(self.settings.settings.theme);
+                self.keymap = keymap::Keymap::from_settings(&self.settings.settings.keys);
+                let problems = self.keymap.problems.len();
+                self.toast(match (&self.settings.load_error, problems) {
+                    (Some(e), _) => e.clone(),
+                    (None, 0) => format!("Settings reloaded · {} key remap(s)", self.keymap.entries().count()),
+                    (None, n) => format!("Settings reloaded · {n} key remap(s) ignored, see settings"),
+                });
+            }
             Action::ExportProgress => {
                 let path = self.transfer_path.clone();
                 match self.store.export_to(&path) {
@@ -317,6 +456,8 @@ impl App {
     }
 
     pub fn draw(&mut self, f: &mut Frame) {
+        hits::begin_frame();
+        vector::begin_frame();
         self.draw_screen(f);
         // light and high-contrast themes get exact colours in a terminal too
         theme::recolor(f.buffer_mut());
@@ -362,7 +503,7 @@ impl App {
                 f.render_widget(Paragraph::new(Span::styled(keys, theme::dim())), foot);
             }
         }
-        if self.show_help {
+        if self.help.is_some() {
             self.draw_help(f, area);
         }
         if let Some((text, _)) = &self.toast {
@@ -379,36 +520,80 @@ impl App {
         }
     }
 
-    fn draw_help(&self, f: &mut Frame, area: Rect) {
-        let (title, text) = match self.stack.last() {
+    /// The help for the current screen: its shortcuts first, then the
+    /// learner's own key remaps, then how the course works.
+    fn help_text(&self) -> (String, String) {
+        use shortcuts::*;
+        let mut text = String::new();
+        let title = match self.stack.last() {
             Some(Screen::Lab { id, .. }) => {
                 let info = labs::info(id).expect("lab is registered");
-                (
-                    format!(" {} — guide ", info.title),
-                    format!(
-                        "{}\n\n## Keys\n- ↑/↓ choose a control, ←/→ change it (Shift = bigger steps)\n- {}\n- Esc returns to the course. Missions are saved automatically.",
-                        theme::localize(info.guide),
-                        if info.keys.is_empty() { "this lab has no extra keys" } else { info.keys }
-                    ),
-                )
+                text.push_str(&theme::localize(info.guide));
+                text.push_str("\n\n");
+                text.push_str(&markdown(&LAB));
+                if !info.keys.is_empty() {
+                    text.push_str(&format!("- {}\n", info.keys));
+                }
+                format!(" {} — guide and keys ", info.title)
             }
-            _ => (
-                " ML Academy — help ".to_string(),
-                HELP.replace("~/.local/share/ml-academy/progress.json", &self.store.path.display().to_string()),
-            ),
+            screen => {
+                let section = match screen {
+                    None => &COURSE_MAP,
+                    Some(Screen::Lesson(_)) => &LESSON,
+                    Some(Screen::Practice(_)) => &PRACTICE,
+                    Some(Screen::Exam(_)) => &EXAM,
+                    Some(Screen::Finder(_)) => &FINDER,
+                    Some(Screen::Stats(_)) => &STATS,
+                    Some(Screen::Settings(_)) => &SETTINGS,
+                    Some(Screen::Lab { .. }) => unreachable!("handled above"),
+                };
+                text.push_str(&markdown(section));
+                format!(" Keys — {} ", section.title)
+            }
         };
+        text.push('\n');
+        text.push_str(&markdown(&EVERYWHERE));
+        if theme::skin() == theme::Skin::Jade {
+            text.push('\n');
+            text.push_str(&markdown(&WINDOW));
+        }
+        text.push_str("\n## Your keys\n");
+        if self.keymap.is_empty() {
+            text.push_str("Any key can be made to act as another, e.g. to avoid F-keys hidden behind Fn or to add your own vim-style keys. Add a `keys` section to `SETTINGS_PATH`, such as `\"keys\": { \"alt+s\": \"f2\", \"ctrl+d\": \"pgdn\" }`, then press `r` on the settings screen (`o`). Remapped letters still type normally in answers, searches and notes.\n");
+        } else {
+            for (from, to) in self.keymap.entries() {
+                text.push_str(&format!("- `{}` acts as `{}`\n", keymap::name(from), keymap::name(to)));
+            }
+            text.push_str(
+                "\nThese come from `SETTINGS_PATH`. Remapped letters still type normally in answers, searches and notes.\n",
+            );
+        }
+        for problem in &self.keymap.problems {
+            text.push_str(&format!("- ignored: {problem}\n"));
+        }
+        text.push('\n');
+        text.push_str(HELP);
+        let text = text
+            .replace("~/.local/share/ml-academy/progress.json", &self.store.path.display().to_string())
+            .replace("SETTINGS_PATH", &self.settings.path.display().to_string());
+        (title, text)
+    }
+
+    fn draw_help(&mut self, f: &mut Frame, area: Rect) {
+        let (title, text) = self.help_text();
         let w = area.width.saturating_sub(8).min(92);
         let h = area.height.saturating_sub(4);
         let rect = Rect::new(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h);
         f.render_widget(Clear, rect);
         let lines = markdown::render(&text, w.saturating_sub(4) as usize);
+        let max_scroll = (lines.len() as u16).saturating_sub(h.saturating_sub(2));
+        let scroll = self.help.unwrap_or(0).min(max_scroll);
+        self.help = Some(scroll);
+        let hint = if max_scroll > 0 { " ↑/↓ PgUp/PgDn scroll · any other key closes " } else { " press any key to close " };
         f.render_widget(
-            Paragraph::new(lines).block(
-                Block::bordered()
-                    .title(title)
-                    .title_bottom(" press any key to close ")
-                    .border_style(Style::new().fg(theme::HEADING)),
-            ),
+            Paragraph::new(lines)
+                .scroll((scroll, 0))
+                .block(Block::bordered().title(title).title_bottom(hint).border_style(Style::new().fg(theme::HEADING))),
             rect,
         );
     }
@@ -421,28 +606,13 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 - A lesson is marked complete once you have read it to the end and solved at least 80% of its problems.
 - Every problem checks your answer instantly, offers hints, and shows a worked solution.
 - Labs have missions — small goals that prove you understand what the controls do.
+- The last entry in each module is its exam: twelve questions from all of its lessons, with no hints and one try each. Score 80% to earn the module a ★.
+- Every problem you practise joins your review queue: ones you got wrong, needed a hint for or skipped come back the next day, and ones you solve cleanly come back after 3, 7, 16 and then 35 days. Press `r` on the course map to review what's due.
 - Progress is saved automatically to `~/.local/share/ml-academy/progress.json`, and settings to `settings.json` beside it.
+- Paste into an answer with your terminal's paste (Ctrl+Shift+V or Cmd+V), or Ctrl+V in the window app.
 
-## Keys — course map
-- `/` search every lesson and practice question, `g` the glossary of key terms, `m` your bookmarks (all open the lesson you pick), `s` your statistics
-- `o` settings: choose a dark, light or high-contrast theme (saved in `settings.json` beside your progress)
-- ↑/↓ move, →/Enter open, ← back to the module list
-- `c` continue where you left off, `?` this help, `q` quit
-- `x` export your progress to `ml-academy-progress.json` in your home folder (Documents on Windows); `i` merges that file back in — copy it between computers, or between the terminal and window apps
-
-## Keys — lessons
-- ↑/↓ or j/k scroll, Space/PgDn page down, PgUp page up, g/G top/bottom
-- `p` practise, `n`/`b` next/previous lesson, 1–9 open a linked lab, Esc back
-- `y` copies the lesson's code and diagrams; after a problem, `y` copies its worked solution
-- Paste into an answer with your terminal's paste (Ctrl+Shift+V or Cmd+V), or Ctrl+V in the window app
-
-## End-of-module exams
-The last entry in each module is its exam: twelve questions drawn from all of the module's lessons, with no hints, one try each and an optional time limit (`t` before you start). Score 80% or more to pass and the module gets a ★ on the course map. Afterwards, every question is shown with your answer, the correct one and the worked solution; `o` opens its lesson and `r` draws a new exam.
-
-## Keys — practice
-- Type your answer and press Enter. Fractions (`3/4`), decimals and sums (`2*3+1`) all work.
-- Tab shows a hint (each hint costs a quarter of that problem's mark, down to a quarter), F2 reveals the worked solution (the problem then counts as unsolved), Ctrl+N skips
-- PgUp/PgDn scroll the feedback, Esc leaves practice
+## Mouse
+In the window app, click a module, lesson, lab, exam or search result to open it, click a lab's controls to choose them and their ◂ ▸ to change them, and use the wheel to scroll. In the k-NN, gradient descent and tangent labs, clicking the plot moves the point. In a terminal, switch the mouse on in the settings (`o`); hold Shift to select text while it's on.
 
 ## Typing maths
 Use `^` for powers (`x^2`), `sqrt(2)`, `pi`, `e`, and `*` or nothing for multiplication (`3x`). Vectors are comma-separated, `(3, -1)`; matrices go row by row with `;` between rows, `1, 2; 3, 4`. Sets go in braces, `{2, 3}`, and intervals in brackets, `[0, 1)` (type `inf` for ∞).";
@@ -451,7 +621,17 @@ Use `^` for powers (`x^2`), `sqrt(2)`, `pi`, `e`, and `*` or nothing for multipl
 pub fn run(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<()> {
     let mut dirty = true;
     let mut last_tick = Instant::now();
+    let mut mouse = false;
     while !app.quit {
+        // the mouse is opt-in in a terminal (it takes over text selection)
+        if app.terminal_mouse() != mouse {
+            mouse = app.terminal_mouse();
+            if mouse {
+                ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
+            } else {
+                ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture)?;
+            }
+        }
         if dirty {
             terminal.draw(|f| app.draw(f))?;
             dirty = false;
@@ -468,6 +648,12 @@ pub fn run(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<()>
                     dirty = true;
                 }
                 Event::Resize(_, _) => dirty = true,
+                Event::Mouse(m)
+                    if matches!(m.kind, MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown) =>
+                {
+                    app.on_mouse(m);
+                    dirty = true;
+                }
                 _ => {}
             }
         }
@@ -475,6 +661,9 @@ pub fn run(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<()>
             last_tick = Instant::now();
             dirty |= app.tick();
         }
+    }
+    if mouse {
+        ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture)?;
     }
     Ok(())
 }
@@ -756,6 +945,302 @@ mod tests {
         let size = std::env::var("SIZE").unwrap_or_else(|_| "120x36".into());
         let (w, h) = size.split_once('x').map(|(w, h)| (w.parse().unwrap(), h.parse().unwrap())).unwrap();
         println!("{}", screen(&mut app, w, h));
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    /// Render, find `text` on screen, and left-click on its first character.
+    fn click_on(app: &mut App, text: &str) {
+        let s = screen(app, 120, 36);
+        let (row, line) = s.lines().enumerate().find(|(_, l)| l.contains(text)).unwrap_or_else(|| panic!("no {text:?} in\n{s}"));
+        let column = line[..line.find(text).unwrap()].chars().count();
+        click_at(app, column as u16, row as u16);
+    }
+
+    fn click_at(app: &mut App, column: u16, row: u16) {
+        app.on_mouse(MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column, row, modifiers: KeyModifiers::NONE });
+    }
+
+    fn wheel(app: &mut App, down: bool) {
+        let kind = if down { MouseEventKind::ScrollDown } else { MouseEventKind::ScrollUp };
+        app.on_mouse(MouseEvent { kind, column: 10, row: 10, modifiers: KeyModifiers::NONE });
+    }
+
+    #[test]
+    fn clicks_open_modules_lessons_labs_and_search_results() {
+        let mut app = app("mouse-map");
+        click_on(&mut app, "Linear Algebra from Scratch");
+        assert!(screen(&mut app, 120, 36).contains("Module 3 ·"), "a click shows the module");
+        let lesson = app.course.modules[2].chapters[0].lessons[0].clone();
+        click_on(&mut app, &lesson.title);
+        assert!(matches!(app.stack.last(), Some(Screen::Lesson(_))), "a click opens the lesson");
+        assert_eq!(app.store.data.last_lesson.as_deref(), Some(lesson.id.as_str()));
+
+        // the wheel scrolls the lesson
+        let top = screen(&mut app, 120, 36);
+        wheel(&mut app, true);
+        assert_ne!(screen(&mut app, 120, 36), top);
+        wheel(&mut app, false);
+        assert_eq!(screen(&mut app, 120, 36), top);
+
+        // a search result
+        app.stack.clear();
+        app.apply(Action::OpenSearch);
+        type_text(&mut app, "eigen");
+        let s = screen(&mut app, 120, 36);
+        let hit =
+            app.course.lessons().find(|l| s.contains(&l.title) && l.title.to_lowercase().contains("eigen")).unwrap().clone();
+        click_on(&mut app, &hit.title);
+        assert!(matches!(app.stack.last(), Some(Screen::Lesson(_))));
+        assert_eq!(app.store.data.last_lesson.as_deref(), Some(hit.id.as_str()));
+
+        // a lab from the module list
+        app.stack.clear();
+        click_on(&mut app, "Capstone");
+        click_on(&mut app, "Lab · Capstone 2 · Logistic Classifier");
+        assert!(matches!(app.stack.last(), Some(Screen::Lab { id: "logreg", .. })));
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    fn with_keys(app: &mut App, keys: &[(&str, &str)]) {
+        app.settings.settings.keys = keys.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        app.settings.save().unwrap();
+        app.apply(Action::ReloadSettings);
+    }
+
+    #[test]
+    fn remapped_keys_act_everywhere_but_never_eat_typed_letters() {
+        let mut app = app("remap");
+        with_keys(&mut app, &[("alt+s", "f2"), ("j", "down"), ("l", "right")]);
+        assert!(screen(&mut app, 120, 36).contains("3 key remap(s)"));
+
+        // on the course map, j and l are remapped (as they are built in anyway)
+        // and still move; in practice, j types j and alt+s reveals the solution
+        let lesson = app.course.lessons().next().unwrap().id.clone();
+        app.apply(Action::OpenPractice(lesson));
+        type_text(&mut app, "j");
+        assert!(screen(&mut app, 120, 36).contains("› j"), "j went into the answer");
+        app.on_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::ALT));
+        assert!(screen(&mut app, 120, 36).contains("Worked solution"), "alt+s acted as F2");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn lab_controls_and_plots_take_clicks() {
+        let mut app = app("mouse-lab");
+        app.apply(Action::OpenLab("knn".into()));
+        // select the third control, then nudge it with its ▸
+        click_on(&mut app, "query point y");
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("▸ query point y"), "{s}");
+        click_on(&mut app, " ▸\u{2502}"); // the arrow at the end of the selected row
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("◂ 0.75 ▸"), "one step up from 0.50: {s}");
+
+        // a click on the plot moves the query point there
+        click_at(&mut app, 4, 30);
+        let s = screen(&mut app, 120, 36);
+        let line = s.lines().find(|l| l.contains("Query (")).unwrap();
+        assert!(!line.contains("Query (0.5"), "{line}");
+
+        // backprop shows no control as selected while the arrows step the
+        // network; a click on a control still selects and nudges it
+        app.stack.clear();
+        app.apply(Action::OpenLab("backprop".into()));
+        let before = screen(&mut app, 120, 36);
+        let row = before.lines().position(|l| l.contains("learning rate")).expect("backprop has a learning rate");
+        let line = before.lines().nth(row).unwrap();
+        let arrow_col = line.chars().count() as u16 - 3; // the ▸ before the border
+        click_at(&mut app, arrow_col, row as u16);
+        let after = screen(&mut app, 120, 36);
+        assert!(after.contains("▸ learning rate"), "{after}");
+        assert_ne!(before.lines().nth(row), after.lines().nth(row), "and changed it");
+
+        // descent: a click on the curve's plot restarts from that x
+        app.stack.clear();
+        app.apply(Action::OpenLab("descent".into()));
+        click_at(&mut app, 60, 5);
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("step            0"), "{s}");
+        assert!(!s.contains("start x                -2.50"), "{s}");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn a_remap_can_stand_in_for_a_hidden_function_key() {
+        let mut app = app("remap-f1");
+        with_keys(&mut app, &[("ctrl+h", "f1")]);
+        let lesson = app.course.lessons().next().unwrap().id.clone();
+        app.apply(Action::OpenPractice(lesson));
+        app.on_key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::CONTROL));
+        let s = screen(&mut app, 120, 40);
+        assert!(s.contains("Keys — practice"), "{s}");
+        assert!(s.contains("Ctrl+h acts as F1"), "the help lists your remaps: {s}");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn help_closes_on_a_click_and_settings_change_on_one() {
+        let mut app = app("mouse-settings");
+        app.on_key(key(KeyCode::Char('?')));
+        click_at(&mut app, 1, 1);
+        assert!(app.help.is_none());
+        app.apply(Action::OpenSettings);
+        assert!(!app.terminal_mouse());
+        click_on(&mut app, "Mouse");
+        assert!(app.terminal_mouse(), "a click toggles it");
+        assert!(crate::settings::SettingsFile::load(app.settings.path.clone()).settings.terminal_mouse, "and saves it");
+        click_on(&mut app, "◂ Dark ▸");
+        assert_eq!(theme::theme(), theme::Theme::Light);
+        theme::set_theme(theme::Theme::Dark);
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn bad_remaps_are_reported_not_fatal() {
+        let mut app = app("remap-bad");
+        with_keys(&mut app, &[("hyper+x", "f2"), ("ctrl+d", "pgdn")]);
+        assert!(screen(&mut app, 120, 36).contains("1 key remap(s) ignored"));
+        app.apply(Action::OpenSettings);
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("Ctrl+d acts as PgDn") && s.contains("ignored"), "{s}");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn help_lists_the_keys_of_the_screen_you_are_on() {
+        let mut app = app("help-screens");
+        let lesson = app.course.lessons().next().unwrap().id.clone();
+        let screens: [(Action, &str, &str); 9] = [
+            (Action::None, "Keys — course map", "export your progress"),
+            (Action::OpenLesson(lesson.clone()), "Keys — lessons", "write a note"),
+            (Action::OpenPractice(lesson), "Keys — practice", "reveal the worked solution"),
+            (Action::OpenExam(0), "Keys — exams", "time limit"),
+            (Action::OpenSearch, "Keys — search", "filter the list"),
+            (Action::OpenStats, "Keys — statistics", "lesson to revisit"),
+            (Action::OpenSettings, "Keys — settings", "change it"),
+            (Action::OpenLab("descent".into()), "guide and keys", "choose a control"),
+            (Action::OpenBookmarks, "Keys — search", "Enter"),
+        ];
+        for (open, title, mention) in screens {
+            app.stack.clear();
+            app.apply(open);
+            app.on_key(key(KeyCode::F(1)));
+            let s = screen(&mut app, 120, 50);
+            assert!(s.contains(title) && s.contains(mention), "{title}: {s}");
+            assert!(s.contains("Keys — everywhere"), "{title}");
+            app.on_key(key(KeyCode::Esc));
+            assert!(app.help.is_none());
+        }
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn long_help_scrolls_and_other_keys_close_it() {
+        let mut app = app("help-scroll");
+        app.on_key(key(KeyCode::Char('?')));
+        let top = screen(&mut app, 100, 24);
+        assert!(top.contains("Keys — course map") && top.contains("scroll"), "{top}");
+        app.on_key(key(KeyCode::PageDown));
+        app.on_key(key(KeyCode::PageDown));
+        let lower = screen(&mut app, 100, 24);
+        assert_ne!(top, lower);
+        assert!(app.help.is_some(), "scrolling keeps it open");
+        for _ in 0..50 {
+            app.on_key(key(KeyCode::PageDown));
+        }
+        let _ = screen(&mut app, 100, 24); // clamps the scroll to the end
+        assert!(screen(&mut app, 100, 24).contains("Typing maths"));
+        app.on_key(key(KeyCode::Char('x')));
+        assert!(app.help.is_none());
+        assert!(app.stack.is_empty(), "the closing key did nothing else");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn practice_feeds_the_review_queue_and_r_works_through_it() {
+        let mut app = app("review");
+        // nothing practised yet: r just says so
+        app.on_key(key(KeyCode::Char('r')));
+        assert!(screen(&mut app, 120, 36).contains("Nothing to review yet"));
+        assert!(app.stack.is_empty());
+
+        // practise the first lesson: problem 1 right first time, problem 2
+        // after a wrong answer, then skip the rest
+        let lesson = app.course.lessons().find(|l| l.problems.len() >= 3).unwrap().clone();
+        app.apply(Action::OpenPractice(lesson.id.clone()));
+        for (i, stumble) in [(0, false), (1, true)] {
+            let p = &lesson.problems[i];
+            if stumble {
+                type_text(&mut app, "123456.789");
+                app.on_key(key(KeyCode::Enter));
+            }
+            for part in 0..p.parts.len() {
+                let typed = match app.stack.last() {
+                    Some(Screen::Practice(v)) => v.current_problem(i).parts[part].answer.canonical_input(),
+                    _ => unreachable!(),
+                };
+                type_text(&mut app, &typed);
+                app.on_key(key(KeyCode::Enter));
+            }
+            app.on_key(key(KeyCode::Enter)); // next problem
+        }
+        let card = |app: &App, i: usize| app.store.data.reviews[&format!("{}/{}", lesson.id, lesson.problems[i].id)].clone();
+        let today = crate::progress::day_number();
+        assert_eq!((card(&app, 0).level, card(&app, 0).due), (2, today + 3), "clean: box 2");
+        assert_eq!((card(&app, 1).level, card(&app, 1).due), (1, today + 1), "a wrong answer first: box 1");
+        app.on_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL));
+        assert_eq!(card(&app, 2).level, 1, "skipped: box 1");
+        app.stack.clear();
+
+        // nothing is due today yet
+        assert!(screen(&mut app, 120, 36).contains("nothing due today · next tomorrow"));
+        app.on_key(key(KeyCode::Char('r')));
+        assert!(app.stack.is_empty());
+
+        // make two of them due and review them
+        for i in [0, 1] {
+            let key = format!("{}/{}", lesson.id, lesson.problems[i].id);
+            app.store.data.reviews.get_mut(&key).unwrap().due = today;
+        }
+        assert!(screen(&mut app, 120, 36).contains("2 problems due today"));
+        app.on_key(key(KeyCode::Char('r')));
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("Review · from") && s.contains("Problem 1 of 2"), "{s}");
+        // the weakest box comes first: problem 2 (box 1), answered cleanly
+        for (i, clean) in [(1, true), (0, false)] {
+            let parts = lesson.problems[i].parts.len();
+            if !clean {
+                app.on_key(key(KeyCode::Tab)); // a hint
+            }
+            for part in 0..parts {
+                let typed = match app.stack.last() {
+                    Some(Screen::Practice(v)) => v.current_problem(v.index()).parts[part].answer.canonical_input(),
+                    _ => unreachable!(),
+                };
+                type_text(&mut app, &typed);
+                app.on_key(key(KeyCode::Enter));
+            }
+            app.on_key(key(KeyCode::Enter));
+        }
+        assert_eq!(card(&app, 1).level, 2, "box 1 → 2");
+        assert_eq!(card(&app, 0).level, 1, "a hint sends box 2 back to 1");
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("Review complete") && s.contains("Remembered: 2 of 2"), "{s}");
+        assert!(s.contains("back in 3 days") && s.contains("back tomorrow"), "{s}");
+        assert!(s.contains("Nothing more is due today"), "{s}");
+        app.on_key(key(KeyCode::Enter));
+        assert!(app.stack.is_empty(), "Enter returns to the course map");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn exam_mistakes_join_the_review_queue() {
+        let mut app = app("review-exam");
+        app.apply(Action::OpenExam(0));
+        app.on_key(key(KeyCode::Enter));
+        app.on_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL)); // skip the first question
+        assert_eq!(app.store.data.reviews.len(), 1);
+        assert_eq!(app.store.data.reviews.values().next().unwrap().level, 1);
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
     }
 

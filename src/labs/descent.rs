@@ -7,7 +7,6 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Color;
 use ratatui::text::Line;
-use ratatui::widgets::canvas::Points;
 
 const FUNCS: &[&str] = &["Bowl  x²", "Shifted bowl  (x−2)² + 1", "Double well  x⁴ − 4x² + x", "Bumpy  x² + 2·sin(4x)"];
 
@@ -107,6 +106,10 @@ impl DescentLab {
 }
 
 impl Lab for DescentLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Char(' ') => self.running = !self.running && !self.diverged(),
@@ -151,12 +154,15 @@ impl Lab for DescentLab {
             widgets::draw_axes(ctx, xr, yr);
             widgets::plot_fn(ctx, &|t| f(which, t), xr, yr, Color::LightCyan);
             ctx.layer();
-            ctx.draw(&Points { coords: trail, color: Color::Yellow });
+            widgets::dots(ctx, trail, Color::Yellow);
             if x.is_finite() && y.is_finite() {
                 ctx.print(x, y.clamp(yr.0, yr.1), "●");
             }
         });
         frame.render_widget(c, top);
+        // click on the curve's plot to start from that x
+        let plot = ratatui::widgets::Block::bordered().inner(top);
+        crate::ui::hits::add(plot, crate::ui::hits::Click::Plot { rect: plot, xr, yr });
         widgets::line_chart(
             frame,
             bottom,
@@ -188,6 +194,13 @@ impl Lab for DescentLab {
             kv("gradient sign", if g > 0.0 { "positive → move left" } else { "negative → move right" }),
         ];
         widgets::side_panel(frame, side, &self.params, info, &self.missions());
+    }
+
+    fn on_plot_click(&mut self, x: f64, _y: f64) -> bool {
+        // start again from the clicked x
+        let moved = self.params.set_snapped("start", x);
+        self.reset();
+        moved
     }
 
     fn missions(&self) -> Vec<Mission> {

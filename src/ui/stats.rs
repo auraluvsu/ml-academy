@@ -249,12 +249,17 @@ impl StatsView {
                     ])
                 })
                 .collect();
+            let inner = block.inner(weak);
+            let lessons: Vec<String> = s.weakest.iter().map(|w| w.lesson.clone()).collect();
             let mut state = ListState::default().with_selected(Some(self.selected));
             f.render_stateful_widget(
                 List::new(items).block(block).highlight_style(Style::new().bg(Color::DarkGray)).highlight_symbol("▸"),
                 weak,
                 &mut state,
             );
+            super::hits::list_rows(inner, state.offset(), vec![2; lessons.len()], |i| {
+                super::hits::Click::Do(Action::OpenLesson(lessons[i].clone()))
+            });
         }
         f.render_widget(
             Paragraph::new(Span::styled(

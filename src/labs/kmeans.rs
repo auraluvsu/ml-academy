@@ -117,6 +117,10 @@ impl KMeansLab {
 }
 
 impl Lab for KMeansLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Char('s') => self.step(),

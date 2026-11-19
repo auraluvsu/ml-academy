@@ -1,5 +1,7 @@
 //! Practice sessions: one problem at a time, instant validation, progressive
-//! hints and worked solutions.
+//! hints and worked solutions. A session is either one lesson's problems or
+//! a spaced-repetition review mixing problems from many lessons. Either way,
+//! each finished problem is scheduled for its next review (`Store::review`).
 
 use super::{Action, markdown, theme};
 use crate::curriculum::{Course, Lesson, Problem};
@@ -51,8 +53,21 @@ pub(super) fn question_lines(problem: &Problem, width: usize) -> Vec<Line<'stati
     lines
 }
 
+/// What a session is practising.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Mode {
+    /// One lesson's problems, in order.
+    Lesson(String),
+    /// The review queue: problems from any lesson that are due again.
+    Review,
+}
+
 pub struct PracticeView {
-    lesson_id: String,
+    mode: Mode,
+    /// The lesson each problem comes from.
+    lessons: Vec<String>,
+    /// Whether the current problem has had a wrong answer.
+    stumbled: bool,
     index: usize,
     part: usize,
     input: String,
@@ -73,9 +88,16 @@ pub struct PracticeView {
 }
 
 impl PracticeView {
+    /// Whether keys are going into the answer box.
+    pub fn typing(&self) -> bool {
+        self.phase == Phase::Answering
+    }
+
     pub fn new(lesson: &Lesson) -> Self {
         PracticeView {
-            lesson_id: lesson.id.clone(),
+            mode: Mode::Lesson(lesson.id.clone()),
+            lessons: vec![lesson.id.clone(); lesson.problems.len()],
+            stumbled: false,
             index: 0,
             part: 0,
             input: String::new(),
@@ -90,6 +112,54 @@ impl PracticeView {
             scroll: 0,
             recorded: false,
         }
+    }
+
+    /// A review session over `due`, (lesson id, problem id) pairs. Problems
+    /// no longer in the course are left out.
+    pub fn review(course: &Course, due: &[(String, String)], seed: u64) -> Self {
+        let (mut lessons, mut problems) = (Vec::new(), Vec::new());
+        for (i, (lesson, id)) in due.iter().enumerate() {
+            if let Some(p) = course.lesson(lesson).and_then(|l| l.problems.iter().find(|p| p.id == *id)) {
+                lessons.push(lesson.clone());
+                problems.push(p.variant(seed.wrapping_add(i as u64)));
+            }
+        }
+        let n = problems.len();
+        PracticeView {
+            mode: Mode::Review,
+            lessons,
+            stumbled: false,
+            index: 0,
+            part: 0,
+            input: String::new(),
+            phase: if n == 0 { Phase::Summary } else { Phase::Answering },
+            hints_shown: 0,
+            wrong_attempts: 0,
+            feedback: None,
+            results: vec![None; n],
+            hints_used: vec![0; n],
+            problems,
+            accepted: Vec::new(),
+            scroll: 0,
+            recorded: false,
+        }
+    }
+
+    /// The session's copy of problem `i` (generated problems have this
+    /// session's numbers).
+    #[cfg(test)]
+    pub(crate) fn current_problem(&self, i: usize) -> &Problem {
+        &self.problems[i]
+    }
+
+    #[cfg(test)]
+    pub(crate) fn index(&self) -> usize {
+        self.index
+    }
+
+    /// Whether this is a review session rather than one lesson's practice.
+    pub fn is_review(&self) -> bool {
+        self.mode == Mode::Review
     }
 
     /// Problems solved this session.
@@ -120,37 +190,41 @@ impl PracticeView {
         self.feedback = None;
         self.accepted.clear();
         self.scroll = 0;
+        self.stumbled = false;
         self.phase = Phase::Answering;
     }
 
-    fn finish_problem(&mut self, solved: bool, lesson: &Lesson, store: &mut Store) {
+    fn finish_problem(&mut self, solved: bool, course: &Course, store: &mut Store) {
         self.results[self.index] = Some(solved);
         self.hints_used[self.index] = self.hints_shown;
         self.phase = Phase::Review;
         self.scroll = 0;
+        let (lesson, problem) = (&self.lessons[self.index], &self.problems[self.index].id);
         if solved {
-            store.mark_solved_with_hints(&lesson.id, &self.problems[self.index].id, self.hints_shown, lesson.problems.len());
+            let total = course.lesson(lesson).map_or(0, |l| l.problems.len());
+            store.mark_solved_with_hints(lesson, problem, self.hints_shown, total);
         }
+        store.review(lesson, problem, solved && self.hints_shown == 0 && !self.stumbled);
     }
 
-    fn next(&mut self, lesson: &Lesson, store: &mut Store) {
-        if self.index + 1 < lesson.problems.len() {
+    fn next(&mut self, store: &mut Store) {
+        if self.index + 1 < self.problems.len() {
             self.start_problem(self.index + 1);
         } else {
             self.phase = Phase::Summary;
-            if !self.recorded {
-                store.record_attempt(&lesson.id, self.score(), self.credit(), lesson.problems.len());
+            if let (Mode::Lesson(id), false) = (&self.mode, self.recorded) {
+                store.record_attempt(id, self.score(), self.credit(), self.problems.len());
                 self.recorded = true;
             }
         }
     }
 
-    fn submit(&mut self, lesson: &Lesson, store: &mut Store) {
+    fn submit(&mut self, course: &Course, store: &mut Store) {
         let problem = self.problems[self.index].clone();
         let part = &problem.parts[self.part];
         let verdict = part.answer.check(&self.input);
         if !matches!(verdict, Verdict::Invalid(_)) {
-            store.record_answer(&lesson.id, verdict.is_correct());
+            store.record_answer(&self.lessons[self.index], verdict.is_correct());
         }
         match verdict {
             Verdict::Correct => {
@@ -162,11 +236,12 @@ impl PracticeView {
                     self.feedback = Some((Tone::Good, "✔ Correct — on to the next step.".into()));
                 } else {
                     self.feedback = Some((Tone::Good, "✔ Correct!".into()));
-                    self.finish_problem(true, lesson, store);
+                    self.finish_problem(true, course, store);
                 }
             }
             Verdict::Incorrect(nudge) => {
                 self.wrong_attempts += 1;
+                self.stumbled = true;
                 // start the next attempt from an empty box
                 self.input.clear();
                 let mut msg = String::from("✘ Not quite.");
@@ -186,7 +261,9 @@ impl PracticeView {
     }
 
     pub fn on_key(&mut self, key: KeyEvent, course: &Course, store: &mut Store) -> Action {
-        let Some(lesson) = course.lesson(&self.lesson_id) else { return Action::Back };
+        if self.problems.is_empty() && self.phase != Phase::Summary {
+            return Action::Back;
+        }
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
             KeyCode::Esc => return Action::Back,
@@ -196,7 +273,7 @@ impl PracticeView {
         }
         match self.phase {
             Phase::Answering => match key.code {
-                KeyCode::Enter => self.submit(lesson, store),
+                KeyCode::Enter => self.submit(course, store),
                 KeyCode::Tab => {
                     let hints = self.problems[self.index].hints.len();
                     if self.hints_shown < hints {
@@ -209,16 +286,18 @@ impl PracticeView {
                 KeyCode::F(2) => {
                     self.feedback =
                         Some((Tone::Neutral, "Solution revealed — this one won't count as solved this session.".into()));
-                    self.finish_problem(false, lesson, store);
+                    self.finish_problem(false, course, store);
                 }
                 KeyCode::Char('s') if ctrl => {
                     self.feedback =
                         Some((Tone::Neutral, "Solution revealed — this one won't count as solved this session.".into()));
-                    self.finish_problem(false, lesson, store);
+                    self.finish_problem(false, course, store);
                 }
                 KeyCode::Char('n') if ctrl => {
+                    // skipped: due again tomorrow
                     self.results[self.index] = Some(false);
-                    self.next(lesson, store);
+                    store.review(&self.lessons[self.index], &self.problems[self.index].id, false);
+                    self.next(store);
                 }
                 KeyCode::Char('u') if ctrl => self.input.clear(),
                 KeyCode::Backspace => {
@@ -230,7 +309,7 @@ impl PracticeView {
                 _ => {}
             },
             Phase::Review => match key.code {
-                KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Right => self.next(lesson, store),
+                KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Right => self.next(store),
                 // copy the worked solution, without the markdown markers
                 KeyCode::Char('y') => {
                     return Action::Copy(self.problems[self.index].solution.replace("**", "").replace('`', ""));
@@ -239,17 +318,25 @@ impl PracticeView {
             },
             Phase::Summary => match key.code {
                 KeyCode::Enter | KeyCode::Char('q') => return Action::Back,
+                // a review session ends at its summary: what's due is
+                // decided by the schedule, not by retrying
                 KeyCode::Char('r') => {
-                    self.results = vec![None; lesson.problems.len()];
-                    // fresh numbers for the generated problems
-                    self.problems = variants(lesson, crate::progress::now_ms());
-                    self.recorded = false;
-                    if !lesson.problems.is_empty() {
-                        self.start_problem(0);
+                    if let Mode::Lesson(id) = &self.mode
+                        && let Some(lesson) = course.lesson(id)
+                    {
+                        self.results = vec![None; lesson.problems.len()];
+                        // fresh numbers for the generated problems
+                        self.problems = variants(lesson, crate::progress::now_ms());
+                        self.recorded = false;
+                        if !lesson.problems.is_empty() {
+                            self.start_problem(0);
+                        }
                     }
                 }
                 KeyCode::Char('n') => {
-                    if let Some(next) = course.neighbour(&self.lesson_id, 1) {
+                    if let Mode::Lesson(id) = &self.mode
+                        && let Some(next) = course.neighbour(id, 1)
+                    {
                         return Action::OpenLesson(next.id.clone());
                     }
                 }
@@ -260,27 +347,30 @@ impl PracticeView {
     }
 
     pub fn draw(&mut self, f: &mut Frame, area: Rect, course: &Course, store: &Store) {
-        let Some(lesson) = course.lesson(&self.lesson_id) else { return };
         if self.phase == Phase::Summary {
-            self.draw_summary(f, area, course, lesson, store);
+            match &self.mode {
+                Mode::Lesson(id) => {
+                    if let Some(lesson) = course.lesson(id) {
+                        self.draw_summary(f, area, course, lesson, store);
+                    }
+                }
+                Mode::Review => self.draw_review_summary(f, area, course, store),
+            }
             return;
         }
+        let Some(lesson) = course.lesson(&self.lessons[self.index]) else { return };
         let problem = self.problems[self.index].clone();
         let [head, body, input_area, foot] =
             Layout::vertical([Constraint::Length(2), Constraint::Min(6), Constraint::Length(4), Constraint::Length(1)])
                 .areas(area);
 
         // ---- header with progress markers
-        let mut markers = vec![Span::styled(
-            format!(
-                " Practice · {} {}   Problem {} of {}   ",
-                lesson.number,
-                lesson.title,
-                self.index + 1,
-                lesson.problems.len()
-            ),
-            theme::title(),
-        )];
+        let heading = match self.mode {
+            Mode::Lesson(_) => format!(" Practice · {} {}   ", lesson.number, lesson.title),
+            Mode::Review => format!(" Review · from {} {}   ", lesson.number, lesson.title),
+        };
+        let mut markers =
+            vec![Span::styled(format!("{heading}Problem {} of {}   ", self.index + 1, self.problems.len()), theme::title())];
         for (i, r) in self.results.iter().enumerate() {
             markers.push(match r {
                 Some(true) => Span::styled("✔ ", Style::new().fg(theme::GOOD)),
@@ -372,7 +462,7 @@ impl PracticeView {
             (
                 " Done ".to_string(),
                 Line::from(Span::styled(
-                    if self.index + 1 < lesson.problems.len() {
+                    if self.index + 1 < self.problems.len() {
                         "Press Enter for the next problem · y copies the solution"
                     } else {
                         "Press Enter to see your results · y copies the solution"
@@ -405,7 +495,7 @@ impl PracticeView {
         f.render_widget(
             Paragraph::new(Span::styled(
                 format!(
-                    " Enter submit · Tab hint ({}/{}) · F2 solution · Ctrl+N skip · Esc leave{}",
+                    " Enter submit · Tab hint ({}/{}) · F2 solution · Ctrl+N skip · Esc leave · F1 keys{}",
                     self.hints_shown,
                     problem.hints.len(),
                     if solved_before { " · solved before ✔" } else { "" }
@@ -513,7 +603,85 @@ impl PracticeView {
     }
 }
 
-/// The lesson's problems for one session, generated ones drawn with `seed`.
+impl PracticeView {
+    fn draw_review_summary(&self, f: &mut Frame, area: Rect, course: &Course, store: &Store) {
+        let total = self.problems.len();
+        let remembered = self.score();
+        let today = progress::day_number();
+        let colour = if remembered == total { theme::GOOD } else { theme::HEADING };
+        let mut lines = vec![
+            Line::from(Span::styled(
+                "Review complete",
+                Style::new().fg(theme::ACCENT).add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+            )),
+            Line::default(),
+        ];
+        if total == 0 {
+            lines.push(Line::from("Nothing was due."));
+        } else {
+            lines.push(Line::from(vec![
+                Span::raw("Remembered: "),
+                Span::styled(format!("{remembered} of {total}"), Style::new().fg(colour).add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    "  · solved cleanly, a problem comes back later each time; a slip brings it back tomorrow",
+                    theme::dim(),
+                ),
+            ]));
+            lines.push(Line::default());
+        }
+        for (i, (r, p)) in self.results.iter().zip(&self.problems).enumerate() {
+            let lesson = course.lesson(&self.lessons[i]);
+            let number = lesson.map_or(String::new(), |l| l.number.clone());
+            let when = store
+                .data
+                .reviews
+                .get(&format!("{}/{}", self.lessons[i], p.id))
+                .map(|c| match c.due.saturating_sub(today) {
+                    0 => "due again today".to_string(),
+                    1 => "back tomorrow".to_string(),
+                    n => format!("back in {n} days"),
+                })
+                .unwrap_or_default();
+            let first_line = p.question.lines().next().unwrap_or("").replace("**", "").replace('`', "");
+            let room = (area.width as usize).saturating_sub(30 + when.chars().count());
+            let short: String = first_line.chars().take(room).collect();
+            lines.push(Line::from(vec![
+                match r {
+                    Some(true) if self.hints_used[i] == 0 => Span::styled(" ✔ ", Style::new().fg(theme::GOOD)),
+                    Some(true) => Span::styled(" ◐ ", Style::new().fg(theme::HEADING)),
+                    _ => Span::styled(" ✘ ", Style::new().fg(theme::BAD)),
+                },
+                Span::styled(format!("{number:<7}"), theme::dim()),
+                Span::raw(format!("{short}  ")),
+                Span::styled(when, theme::dim()),
+            ]));
+        }
+        lines.push(Line::default());
+        let still_due = store.due_reviews(course, today).len();
+        lines.push(Line::from(Span::styled(
+            match (still_due, store.next_review_day(today)) {
+                (0, Some(day)) if day == today + 1 => "Nothing more is due today. Next review: tomorrow.".to_string(),
+                (0, Some(day)) => format!("Nothing more is due today. Next review: in {} days.", day - today),
+                (0, None) => "Nothing more is due.".to_string(),
+                (n, _) => format!("{n} more due today: press r on the course map to carry on."),
+            },
+            theme::dim(),
+        )));
+        lines.push(Line::default());
+        lines.push(Line::from(Span::styled("Enter back to the course map", theme::dim())));
+        f.render_widget(
+            Paragraph::new(lines).wrap(Wrap { trim: false }).block(
+                Block::bordered()
+                    .title(Span::styled(" Review ", theme::title()))
+                    .border_style(theme::dim())
+                    .padding(Padding::new(2, 2, 1, 1)),
+            ),
+            area,
+        );
+    }
+}
+
+/// The lesson's problems for one session, generated ones drawn with `seed`./// The lesson's problems for one session, generated ones drawn with `seed`.
 fn variants(lesson: &Lesson, seed: u64) -> Vec<Problem> {
     lesson.problems.iter().enumerate().map(|(i, p)| p.variant(seed.wrapping_add(i as u64))).collect()
 }

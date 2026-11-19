@@ -137,6 +137,24 @@ impl Params {
         }
     }
 
+    /// Set a parameter from a pointer position: snapped to its step (or a
+    /// whole number) and kept in range. Returns whether it changed.
+    pub fn set_snapped(&mut self, key: &str, value: f64) -> bool {
+        let Some(p) = self.items.iter_mut().find(|p| p.key == key) else { return false };
+        if !value.is_finite() {
+            return false;
+        }
+        let snapped = match p.kind {
+            Kind::Float { step, .. } => (value / step).round() * step,
+            Kind::Int | Kind::Choice(_) => value.round(),
+            Kind::Log => value,
+        }
+        .clamp(p.min, p.max);
+        let changed = (snapped - p.value).abs() > 1e-12;
+        p.value = snapped;
+        changed
+    }
+
     /// Handle ↑/↓ (select) and ←/→ (adjust). Returns the key of a changed parameter.
     pub fn handle_key(&mut self, key: KeyEvent) -> Option<&'static str> {
         if self.items.is_empty() {
@@ -196,7 +214,25 @@ impl Params {
             })
             .collect();
         let block = Block::bordered().title(" Controls  ↑↓ select · ←→ change ").border_style(theme::dim());
+        let inner = block.inner(area);
         f.render_widget(Paragraph::new(lines).block(block), area);
+        // click a control to select it, and its ◂ ▸ to change it
+        use super::hits::{self, Click};
+        for (i, p) in self.items.iter().enumerate() {
+            let y = inner.y + i as u16;
+            if y >= inner.bottom() {
+                break;
+            }
+            hits::add(Rect::new(inner.x, y, inner.width, 1), Click::Control { index: i, keys: Vec::new() });
+            let label_w = inner_w.saturating_sub(p.display().chars().count() + 7) as u16;
+            let value_w = p.display().chars().count() as u16;
+            let left = inner.x + 2 + label_w;
+            let right = left + 3 + value_w;
+            for (x, w, code) in [(left, 3, KeyCode::Left), (right, 2, KeyCode::Right)] {
+                let keys = vec![KeyEvent::from(code)];
+                hits::add(Rect::new(x, y, w, 1).intersection(inner), Click::Control { index: i, keys });
+            }
+        }
     }
 }
 
@@ -291,6 +327,7 @@ pub fn region_plot(
     if area.width == 0 || area.height == 0 {
         return;
     }
+    super::vector::field(area, xr, yr, field);
     let (w, h) = (area.width as usize, area.height as usize);
     let x_at = |cx: usize| xr.0 + (cx as f64 + 0.5) / w as f64 * (xr.1 - xr.0);
     let y_at = |half: usize| yr.1 - (half as f64 + 0.5) / (2 * h) as f64 * (yr.1 - yr.0);
@@ -392,6 +429,26 @@ pub fn line_chart(f: &mut Frame, area: Rect, title: &str, series: &[Series], y_f
         .x_axis(Axis::default().style(theme::dim()).bounds([0.0, x_max]).labels(["0".to_string(), format!("{x_max:.0}")]))
         .y_axis(Axis::default().style(theme::dim()).bounds([y0, y1]).labels([fmt(y0), fmt((y0 + y1) / 2.0), fmt(y1)]));
     f.render_widget(chart, area);
+    if super::vector::enabled()
+        && let Some(graph) = chart_graph_area(f.buffer_mut(), Block::bordered().inner(area))
+    {
+        let lines: Vec<_> = series.iter().map(|s| (super::vector::Series::Line, s.color, s.data)).collect();
+        super::vector::chart(graph, (0.0, x_max), (y0, y1), &lines);
+    }
+}
+
+/// Where a chart drew its data: right of the y-axis and above the x-axis,
+/// whose corner `└` it draws. None if the chart was too small for axes.
+pub fn chart_graph_area(buf: &Buffer, inner: Rect) -> Option<Rect> {
+    for y in (inner.y..inner.bottom()).rev() {
+        for x in inner.x..inner.right() {
+            if buf.cell((x, y)).is_some_and(|c| c.symbol() == "└") {
+                let graph = Rect::new(x + 1, inner.y, inner.right().saturating_sub(x + 1), y - inner.y);
+                return (graph.width > 0 && graph.height > 0).then_some(graph);
+            }
+        }
+    }
+    None
 }
 
 // -------------------------------------------------------------------- canvas
@@ -415,13 +472,27 @@ pub fn tick_step(span: f64) -> f64 {
     }) * mag
 }
 
+/// A line on a canvas, also recorded for front-ends that draw it smoothly.
+pub fn line(ctx: &mut Context, from: (f64, f64), to: (f64, f64), color: Color) {
+    ctx.draw(&CanvasLine { x1: from.0, y1: from.1, x2: to.0, y2: to.1, color });
+    super::vector::world_line(from, to, color);
+}
+
+/// Dots on a canvas, also recorded for front-ends that draw them smoothly.
+pub fn dots(ctx: &mut Context, coords: &[(f64, f64)], color: Color) {
+    ctx.draw(&ratatui::widgets::canvas::Points { coords, color });
+    for &at in coords {
+        super::vector::world_dot(at, color);
+    }
+}
+
 /// Draw x/y axes through the origin (or the nearest edge) with tick labels.
 pub fn draw_axes(ctx: &mut Context, xr: (f64, f64), yr: (f64, f64)) {
     let ax = 0f64.clamp(xr.0, xr.1);
     let ay = 0f64.clamp(yr.0, yr.1);
     let grey = Color::DarkGray;
-    ctx.draw(&CanvasLine { x1: xr.0, y1: ay, x2: xr.1, y2: ay, color: grey });
-    ctx.draw(&CanvasLine { x1: ax, y1: yr.0, x2: ax, y2: yr.1, color: grey });
+    line(ctx, (xr.0, ay), (xr.1, ay), grey);
+    line(ctx, (ax, yr.0), (ax, yr.1), grey);
     let label = |v: f64, step: f64| if step < 1.0 { format!("{v:.1}") } else { format!("{v:.0}") };
     let sx = tick_step(xr.1 - xr.0);
     let mut x = (xr.0 / sx).ceil() * sx;
@@ -451,7 +522,7 @@ pub fn plot_fn(ctx: &mut Context, f: &dyn Fn(f64) -> f64, xr: (f64, f64), yr: (f
         let y = f(x);
         let ok = y.is_finite() && y > yr.0 - margin && y < yr.1 + margin;
         if let (Some((px, py)), true) = (prev, ok) {
-            ctx.draw(&CanvasLine { x1: px, y1: py, x2: x, y2: y, color });
+            line(ctx, (px, py), (x, y), color);
         }
         prev = if ok { Some((x, y)) } else { None };
     }
@@ -459,7 +530,7 @@ pub fn plot_fn(ctx: &mut Context, f: &dyn Fn(f64) -> f64, xr: (f64, f64), yr: (f
 
 /// Draw an arrow from the origin-style tail to the head (a line plus a label).
 pub fn arrow(ctx: &mut Context, from: (f64, f64), to: (f64, f64), color: Color, label: &str) {
-    ctx.draw(&CanvasLine { x1: from.0, y1: from.1, x2: to.0, y2: to.1, color });
+    line(ctx, from, to, color);
     let (dx, dy) = (to.0 - from.0, to.1 - from.1);
     let len = (dx * dx + dy * dy).sqrt();
     if len > 1e-9 {
@@ -468,7 +539,7 @@ pub fn arrow(ctx: &mut Context, from: (f64, f64), to: (f64, f64), color: Color, 
         let size = (len * 0.18).min(0.35);
         for sign in [-1.0, 1.0] {
             let (bx, by) = (-ux * size + sign * -uy * size * 0.5, -uy * size + sign * ux * size * 0.5);
-            ctx.draw(&CanvasLine { x1: to.0, y1: to.1, x2: to.0 + bx, y2: to.1 + by, color });
+            line(ctx, to, (to.0 + bx, to.1 + by), color);
         }
     }
     if !label.is_empty() {
