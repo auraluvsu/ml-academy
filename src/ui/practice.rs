@@ -2,7 +2,7 @@
 //! hints and worked solutions.
 
 use super::{Action, markdown, theme};
-use crate::curriculum::{Course, Lesson};
+use crate::curriculum::{Course, Lesson, Problem};
 use crate::engine::answer::Verdict;
 use crate::engine::answer::fmt_num;
 use crate::progress::{self, Store};
@@ -41,6 +41,8 @@ pub struct PracticeView {
     results: Vec<Option<bool>>,
     /// Hints on screen when each problem was finished.
     hints_used: Vec<usize>,
+    /// This session's problems: generated ones get fresh numbers each time.
+    problems: Vec<Problem>,
     /// Answers accepted so far for the current problem's earlier steps.
     accepted: Vec<String>,
     scroll: u16,
@@ -60,6 +62,7 @@ impl PracticeView {
             feedback: None,
             results: vec![None; lesson.problems.len()],
             hints_used: vec![0; lesson.problems.len()],
+            problems: variants(lesson, crate::progress::now_ms()),
             accepted: Vec::new(),
             scroll: 0,
             recorded: false,
@@ -103,7 +106,7 @@ impl PracticeView {
         self.phase = Phase::Review;
         self.scroll = 0;
         if solved {
-            store.mark_solved_with_hints(&lesson.id, &lesson.problems[self.index].id, self.hints_shown, lesson.problems.len());
+            store.mark_solved_with_hints(&lesson.id, &self.problems[self.index].id, self.hints_shown, lesson.problems.len());
         }
     }
 
@@ -120,7 +123,7 @@ impl PracticeView {
     }
 
     fn submit(&mut self, lesson: &Lesson, store: &mut Store) {
-        let problem = &lesson.problems[self.index];
+        let problem = self.problems[self.index].clone();
         let part = &problem.parts[self.part];
         let verdict = part.answer.check(&self.input);
         if !matches!(verdict, Verdict::Invalid(_)) {
@@ -172,7 +175,7 @@ impl PracticeView {
             Phase::Answering => match key.code {
                 KeyCode::Enter => self.submit(lesson, store),
                 KeyCode::Tab => {
-                    let hints = lesson.problems[self.index].hints.len();
+                    let hints = self.problems[self.index].hints.len();
                     if self.hints_shown < hints {
                         self.hints_shown += 1;
                         self.feedback = None;
@@ -207,7 +210,7 @@ impl PracticeView {
                 KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Right => self.next(lesson, store),
                 // copy the worked solution, without the markdown markers
                 KeyCode::Char('y') => {
-                    return Action::Copy(lesson.problems[self.index].solution.replace("**", "").replace('`', ""));
+                    return Action::Copy(self.problems[self.index].solution.replace("**", "").replace('`', ""));
                 }
                 _ => {}
             },
@@ -215,6 +218,8 @@ impl PracticeView {
                 KeyCode::Enter | KeyCode::Char('q') => return Action::Back,
                 KeyCode::Char('r') => {
                     self.results = vec![None; lesson.problems.len()];
+                    // fresh numbers for the generated problems
+                    self.problems = variants(lesson, crate::progress::now_ms());
                     self.recorded = false;
                     if !lesson.problems.is_empty() {
                         self.start_problem(0);
@@ -237,7 +242,7 @@ impl PracticeView {
             self.draw_summary(f, area, course, lesson, store);
             return;
         }
-        let problem = &lesson.problems[self.index];
+        let problem = self.problems[self.index].clone();
         let [head, body, input_area, foot] =
             Layout::vertical([Constraint::Length(2), Constraint::Min(6), Constraint::Length(4), Constraint::Length(1)])
                 .areas(area);
@@ -446,7 +451,7 @@ impl PracticeView {
             Line::from(Span::styled(verdict, Style::new().fg(color))),
             Line::default(),
         ];
-        for (i, (r, p)) in self.results.iter().zip(&lesson.problems).enumerate() {
+        for (i, (r, p)) in self.results.iter().zip(&self.problems).enumerate() {
             let hint_note = match self.hints_used[i] {
                 n if *r != Some(true) || n == 0 => String::new(),
                 1 => " (1 hint)".into(),
@@ -500,6 +505,11 @@ impl PracticeView {
             area,
         );
     }
+}
+
+/// The lesson's problems for one session, generated ones drawn with `seed`.
+fn variants(lesson: &Lesson, seed: u64) -> Vec<Problem> {
+    lesson.problems.iter().enumerate().map(|(i, p)| p.variant(seed.wrapping_add(i as u64))).collect()
 }
 
 #[cfg(test)]
@@ -566,7 +576,7 @@ mod tests {
         view.on_key(key(KeyCode::Tab), &course, &mut store);
         assert_eq!(view.hints_shown, 1);
         for i in 0..lesson.problems.len() {
-            for part in &lesson.problems[i].parts {
+            for part in view.problems[i].parts.clone().iter() {
                 typed(&mut view, &correct(part), &course, &mut store);
                 view.on_key(key(KeyCode::Enter), &course, &mut store);
             }
@@ -594,7 +604,7 @@ mod tests {
         let mut store = temp_store("practice-paste");
         let lesson = course.lessons().next().unwrap();
         let mut view = PracticeView::new(lesson);
-        let answer = correct(&lesson.problems[0].parts[0]);
+        let answer = correct(&view.problems[0].parts[0]);
         view.paste(&format!("  {answer}\r\n"));
         assert_eq!(view.input, answer, "pasted as one trimmed line");
         view.paste(&"9".repeat(500));
@@ -603,7 +613,7 @@ mod tests {
         view.paste(&answer);
         for _ in 1..lesson.problems[0].parts.len() {
             view.on_key(key(KeyCode::Enter), &course, &mut store);
-            view.paste(&correct(&lesson.problems[0].parts[view.part]));
+            view.paste(&correct(&view.problems[0].parts[view.part].clone()));
         }
         view.on_key(key(KeyCode::Enter), &course, &mut store);
         assert_eq!(view.phase, Phase::Review);
@@ -612,10 +622,45 @@ mod tests {
         match view.on_key(key(KeyCode::Char('y')), &course, &mut store) {
             Action::Copy(text) => {
                 assert!(!text.is_empty() && !text.contains("**"));
-                assert_eq!(text, lesson.problems[0].solution.replace("**", "").replace('`', ""));
+                assert_eq!(text, view.problems[0].solution.replace("**", "").replace('`', ""));
             }
             other => panic!("expected a copy, got {other:?}"),
         }
+        let _ = std::fs::remove_dir_all(store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn generated_problems_get_new_numbers_each_session() {
+        let course = Course::load().unwrap();
+        let mut store = temp_store("practice-generated");
+        let lesson = course.lessons().find(|l| l.problems.iter().any(|p| p.template.is_some())).unwrap();
+        let idx = lesson.problems.iter().position(|p| p.template.is_some()).unwrap();
+        let questions: std::collections::BTreeSet<String> =
+            (0..20).map(|seed| variants(lesson, seed)[idx].question.clone()).collect();
+        assert!(questions.len() > 5, "sessions see different numbers: {questions:?}");
+
+        // answering this session's variant counts as solving the problem
+        let mut view = PracticeView::new(lesson);
+        view.problems = variants(lesson, 12345);
+        view.start_problem(idx);
+        for part in view.problems[idx].parts.clone() {
+            typed(&mut view, &correct(&part), &course, &mut store);
+            view.on_key(key(KeyCode::Enter), &course, &mut store);
+        }
+        assert_eq!(view.results[idx], Some(true));
+        assert!(store.is_solved(&lesson.id, &lesson.problems[idx].id), "the id is the same for every variant");
+
+        // retrying draws new numbers
+        let before = view.problems[idx].question.clone();
+        view.phase = Phase::Summary;
+        let mut changed = false;
+        for _ in 0..5 {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            view.on_key(key(KeyCode::Char('r')), &course, &mut store);
+            changed |= view.problems[idx].question != before;
+            view.phase = Phase::Summary;
+        }
+        assert!(changed, "a retry draws a new variant");
         let _ = std::fs::remove_dir_all(store.path.parent().unwrap());
     }
 

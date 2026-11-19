@@ -291,3 +291,12 @@ V: 1.8 * 10
 H: The gradient is the change in price for each 1 square metre.
 S: The gradient 1.8 means +1.8 thousand pounds per extra square metre.
 S: For 10 extra square metres: 1.8 x 10 = **18** thousand pounds (£18,000).
+
+Q: Find the gradient of the straight line through ({a}, {b}) and ({c}, {d}).
+G: a = int(-5, 4); h = int(1, 6); c = a + h; m = choice(-3, -2, -1, 0.5, 1, 2, 3); b = int(-5, 5); d = b + m*h
+A: num {m}
+V: ({d} - ({b})) / ({c} - ({a}))
+H: Gradient = change in y ÷ change in x.
+S: Change in y: {d} − ({b}) = {= d - b}
+S: Change in x: {c} − ({a}) = {h}
+S: Gradient = {= d - b} ÷ {h} = **{m}**

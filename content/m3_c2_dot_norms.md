@@ -182,6 +182,14 @@ A: num 5
 V: sqrt((1 - 4)^2 + (1 - 5)^2)
 H: a - b = (-3, -4). Now find its L2 norm.
 S: a - b = (-3, -4), and ||a - b|| = sqrt(9 + 16) = **5**.
+
+Q: Calculate the dot product of a = ({p}, {q}, {r}) and b = ({u}, {v}, {w}).
+G: p = int(-5, 5); q = int(-5, 5); r = int(-5, 5); u = int(-5, 5); v = int(-5, 5); w = int(-5, 5)
+A: num {= p*u + q*v + r*w}
+V: ({p})*({u}) + ({q})*({v}) + ({r})*({w})
+H: Multiply matching components, then add the three products.
+S: ({p})({u}) + ({q})({v}) + ({r})({w})
+S: = {= p*u} + {= q*v} + {= r*w} = **{= p*u + q*v + r*w}**
 %% LESSON: Cosine similarity and orthogonality
 # Cosine similarity and orthogonality
 

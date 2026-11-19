@@ -140,6 +140,14 @@ A: num 0.15
 V: 60 / 400
 H: Relative frequency = times it happened ÷ number of trials.
 S: P(spam) is estimated by 60/400 = **0.15** (15%).
+
+Q: A bag holds {r} red and {b} blue counters. One is picked at random. What is the probability that it is red? (A fraction or a decimal to 3 d.p.)
+G: r = int(2, 9); b = int(2, 9)
+A: num {= r/(r + b)} ~0.001
+V: {r} / ({r} + {b})
+H: Probability = favourable outcomes ÷ total outcomes.
+S: There are {r} + {b} = {= r + b} counters, and {r} are red.
+S: P(red) = **{r}/{= r + b}** ≈ {= r/(r + b)}
 %% LESSON: Averages, range and data distributions
 # Averages, range and data distributions
 
