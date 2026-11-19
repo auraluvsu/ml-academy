@@ -19,6 +19,10 @@ executable. There are two front-ends over the same course:
   lists 63 key terms with one-line definitions and links to their lessons
 - **Bookmarks and notes**: in a lesson, `m` bookmarks it and `e` keeps a note
   on it; `m` on the course map lists your bookmarks
+- **Spaced repetition**: every problem you practise joins a review queue.
+  Ones you got wrong, needed a hint for or skipped come back the next day;
+  ones you solve cleanly come back after 3, 7, 16 and then 35 days. The
+  course map shows what's due and `r` starts a review
 - **End-of-module exams**: twelve mixed questions from every lesson in a
   module, with no hints, one try each and an optional time limit; scoring 80 %
   earns the module a ★ on the course map
