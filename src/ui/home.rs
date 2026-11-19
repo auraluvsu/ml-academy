@@ -87,6 +87,7 @@ impl Home {
             KeyCode::Char('/') => return Action::OpenSearch,
             KeyCode::Char('m') => return Action::OpenBookmarks,
             KeyCode::Char('s') => return Action::OpenStats,
+            KeyCode::Char('o') => return Action::OpenSettings,
             KeyCode::Char('g') => return Action::OpenGlossary,
             KeyCode::Char('q') => return Action::Quit,
             KeyCode::Char('?') => return Action::Help,
@@ -149,7 +150,7 @@ impl Home {
                     Span::styled("  from GCSE maths to neural networks, built from scratch", theme::title()),
                 ]),
                 Line::from(Span::styled(
-                    " Read, practise, experiment.   / search · g glossary · m bookmarks · s stats",
+                    " Read, practise, experiment.   / search · g glossary · m bookmarks · s stats · o settings",
                     theme::dim(),
                 )),
             ])

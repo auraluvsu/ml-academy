@@ -76,6 +76,8 @@ pub struct ExamView {
     /// Index into `course.modules`.
     module: usize,
     questions: Vec<Question>,
+    /// The problem behind each question, with fresh numbers if it's generated.
+    problems: Vec<Problem>,
     phase: Phase,
     timed: bool,
     deadline: Option<Instant>,
@@ -105,9 +107,15 @@ impl ExamView {
     pub fn new(course: &Course, module: usize, seed: u64) -> Self {
         let questions = pick(course, module, seed);
         let n = questions.len();
+        let problems = questions
+            .iter()
+            .enumerate()
+            .filter_map(|(i, q)| Some(course.lesson(&q.lesson)?.problems.get(q.problem)?.variant(seed.wrapping_add(i as u64))))
+            .collect();
         ExamView {
             module,
             questions,
+            problems,
             phase: Phase::Intro,
             timed: false,
             deadline: None,
@@ -126,9 +134,8 @@ impl ExamView {
         }
     }
 
-    fn problem<'a>(&self, course: &'a Course, i: usize) -> Option<&'a Problem> {
-        let q = self.questions.get(i)?;
-        course.lesson(&q.lesson)?.problems.get(q.problem)
+    fn problem(&self, i: usize) -> Option<&Problem> {
+        self.problems.get(i)
     }
 
     fn correct(&self) -> usize {
@@ -195,7 +202,7 @@ impl ExamView {
     }
 
     fn submit(&mut self, course: &Course, store: &mut Store) {
-        let Some(problem) = self.problem(course, self.index) else { return };
+        let Some(problem) = self.problem(self.index).cloned() else { return };
         let verdict = problem.parts[self.part].answer.check(&self.input);
         if let Verdict::Invalid(why) = verdict {
             // not an answer at all: say why and let them type it again
@@ -374,7 +381,7 @@ impl ExamView {
     }
 
     fn draw_question(&self, f: &mut Frame, area: Rect, course: &Course) {
-        let Some(problem) = self.problem(course, self.index) else { return };
+        let Some(problem) = self.problem(self.index) else { return };
         let module = &course.modules[self.module];
         let [head, body, input_area, foot] =
             Layout::vertical([Constraint::Length(2), Constraint::Min(6), Constraint::Length(4), Constraint::Length(1)])
@@ -500,7 +507,7 @@ impl ExamView {
             .map(|(i, q)| {
                 let ok = self.outcome[i] == Some(true);
                 let number = course.lesson(&q.lesson).map_or("?".to_string(), |l| l.number.clone());
-                let first = self.problem(course, i).and_then(|p| p.question.lines().next()).unwrap_or("").to_string();
+                let first = self.problem(i).and_then(|p| p.question.lines().next()).unwrap_or("").to_string();
                 let room = (list_area.width as usize).saturating_sub(16);
                 let short: String = first.replace("**", "").replace('`', "").chars().take(room).collect();
                 ListItem::new(Line::from(vec![
@@ -526,7 +533,7 @@ impl ExamView {
         // the highlighted question in full, with what was given and the answer
         let width = detail_area.width.saturating_sub(4) as usize;
         let mut lines = Vec::new();
-        if let Some(problem) = self.problem(course, self.selected) {
+        if let Some(problem) = self.problem(self.selected) {
             let q = &self.questions[self.selected];
             if let Some(l) = course.lesson(&q.lesson) {
                 lines.push(Line::from(Span::styled(format!("From {} {}", l.number, l.title), theme::dim())));
@@ -605,6 +612,37 @@ mod tests {
     }
 
     #[test]
+    fn generated_problems_get_fresh_numbers_in_each_exam() {
+        let course = Course::load().unwrap();
+        let (m, lesson, index) = course
+            .modules
+            .iter()
+            .enumerate()
+            .find_map(|(m, module)| {
+                module.chapters.iter().flat_map(|c| &c.lessons).find_map(|l| {
+                    let i = l.problems.iter().position(|p| p.template.is_some())?;
+                    Some((m, l.id.clone(), i))
+                })
+            })
+            .expect("the course has generated problems");
+        let questions: Vec<String> = (0..20)
+            .map(|seed| {
+                let mut view = ExamView::new(&course, m, seed);
+                view.questions[0] = Question { lesson: lesson.clone(), problem: index };
+                view.problems[0] = course.lesson(&lesson).unwrap().problems[index].variant(seed);
+                view.problem(0).unwrap().question.clone()
+            })
+            .collect();
+        let mut distinct = questions.clone();
+        distinct.sort();
+        distinct.dedup();
+        assert!(distinct.len() > 1, "always the same numbers: {questions:?}");
+        // and every exam's problems are the variants it marks against
+        let view = ExamView::new(&course, m, 11);
+        assert_eq!(view.problems.len(), view.questions.len());
+    }
+
+    #[test]
     fn percentages_round_down() {
         assert_eq!((percent(10, 12), percent(9, 12), percent(12, 12), percent(0, 0)), (83, 75, 100, 0));
         // 79.9 % does not pass
@@ -622,7 +660,7 @@ mod tests {
     fn sit(view: &mut ExamView, course: &Course, store: &mut Store, right: usize) {
         view.on_key(key(KeyCode::Enter), course, store); // start
         for i in 0..view.questions.len() {
-            let problem = view.problem(course, i).unwrap().clone();
+            let problem = view.problem(i).unwrap().clone();
             if i < right {
                 for part in &problem.parts {
                     type_answer(view, course, store, &part.answer.canonical_input());
@@ -679,9 +717,10 @@ mod tests {
         let module =
             course.modules.iter().position(|m| m.chapters.iter().flat_map(|c| &c.lessons).any(|l| l.id == lesson)).unwrap();
         let mut view = ExamView::new(&course, module, 3);
+        view.problems[0] = course.lesson(&lesson).unwrap().problems[problem].clone();
         view.questions[0] = Question { lesson, problem };
         view.on_key(key(KeyCode::Enter), &course, &mut store);
-        let p = view.problem(&course, 0).unwrap().clone();
+        let p = view.problem(0).unwrap().clone();
 
         // something that isn't an answer at all is not held against you
         type_answer(&mut view, &course, &mut store, "two");
@@ -710,7 +749,7 @@ mod tests {
         let left = view.seconds_left().unwrap();
         assert!(left > (SECONDS_PER_QUESTION * (view.questions.len() as u64 - 1)), "{left}");
         assert!(view.tick(&course, &mut store), "the first tick draws the clock");
-        let first = view.problem(&course, 0).unwrap().parts[0].answer.canonical_input();
+        let first = view.problem(0).unwrap().parts[0].answer.canonical_input();
         type_answer(&mut view, &course, &mut store, &first);
 
         view.deadline = Some(Instant::now() - Duration::from_secs(1));
@@ -718,7 +757,7 @@ mod tests {
         assert_eq!(view.phase, Phase::Results);
         assert!(view.out_of_time);
         assert!(view.outcome.iter().all(Option::is_some));
-        assert_eq!(view.correct(), usize::from(view.problem(&course, 0).unwrap().parts.len() == 1));
+        assert_eq!(view.correct(), usize::from(view.problem(0).unwrap().parts.len() == 1));
         assert!(!view.tick(&course, &mut store), "nothing to tick once it's over");
         let _ = std::fs::remove_dir_all(store.path.parent().unwrap());
     }

@@ -7,6 +7,7 @@ pub mod home;
 pub mod lesson;
 pub mod markdown;
 pub mod practice;
+pub mod settings;
 #[cfg(test)]
 mod snapshots;
 pub mod stats;
@@ -37,6 +38,7 @@ pub enum Action {
     OpenGlossary,
     OpenBookmarks,
     OpenStats,
+    OpenSettings,
     OpenPractice(String),
     OpenLab(String),
     /// The end-of-module exam for a module (an index into `course.modules`).
@@ -53,6 +55,7 @@ enum Screen {
     Finder(finder::FinderView),
     Stats(stats::StatsView),
     Exam(exam::ExamView),
+    Settings(settings::SettingsView),
 }
 
 pub struct App {
@@ -67,6 +70,8 @@ pub struct App {
     /// The file the course map's export and import keys use.
     pub transfer_path: std::path::PathBuf,
     activity: Activity,
+    /// Preferences from `settings.json`, beside the progress file.
+    pub settings: crate::settings::SettingsFile,
 }
 
 /// Active time not yet written to the store.
@@ -86,7 +91,9 @@ impl App {
     pub fn new(course: Course, mut store: Store) -> Self {
         store.upgrade(&course);
         let home = home::Home::new(&course, store.data.last_lesson.as_deref());
-        let toast = store.last_error.clone().map(|e| (e, Instant::now()));
+        let settings = crate::settings::SettingsFile::load(crate::settings::SettingsFile::path_beside(&store.path));
+        theme::set_theme(settings.settings.theme);
+        let toast = store.last_error.clone().or_else(|| settings.load_error.clone()).map(|e| (e, Instant::now()));
         App {
             course,
             store,
@@ -98,6 +105,7 @@ impl App {
             total_missions: labs::total_missions(),
             transfer_path: crate::progress::transfer_path(),
             activity: Activity { last_key: Instant::now(), unsaved: 0.0 },
+            settings,
         }
     }
 
@@ -162,6 +170,13 @@ impl App {
             Some(Screen::Finder(view)) => view.on_key(key, &self.course),
             Some(Screen::Stats(view)) => view.on_key(key, &self.course, &self.store),
             Some(Screen::Exam(view)) => view.on_key(key, &self.course, &mut self.store),
+            Some(Screen::Settings(view)) => {
+                let (action, message) = view.on_key(key, &mut self.settings);
+                if let Some(m) = message {
+                    self.toast(m);
+                }
+                action
+            }
             Some(Screen::Lab { lab, .. }) => match key.code {
                 KeyCode::Esc | KeyCode::Char('q') => Action::Back,
                 KeyCode::Char('?') => Action::Help,
@@ -197,6 +212,7 @@ impl App {
                 self.flush_time();
                 self.stack.push(Screen::Stats(stats::StatsView::new()));
             }
+            Action::OpenSettings => self.stack.push(Screen::Settings(settings::SettingsView::new())),
             Action::None => {}
             Action::Quit => self.quit = true,
             Action::Help => self.show_help = true,
@@ -301,6 +317,12 @@ impl App {
     }
 
     pub fn draw(&mut self, f: &mut Frame) {
+        self.draw_screen(f);
+        // light and high-contrast themes get exact colours in a terminal too
+        theme::recolor(f.buffer_mut());
+    }
+
+    fn draw_screen(&mut self, f: &mut Frame) {
         let area = f.area();
         if area.width < 80 || area.height < 24 {
             let msg = format!(
@@ -318,6 +340,7 @@ impl App {
             Some(Screen::Finder(view)) => view.draw(f, area, &self.course),
             Some(Screen::Stats(view)) => view.draw(f, area, &self.course, &self.store),
             Some(Screen::Exam(view)) => view.draw(f, area, &self.course, &self.store),
+            Some(Screen::Settings(view)) => view.draw(f, area, &self.settings),
             Some(Screen::Lab { id, lab }) => {
                 let info = labs::info(id).expect("lab is registered");
                 let [head, body, foot] =
@@ -398,10 +421,11 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 - A lesson is marked complete once you have read it to the end and solved at least 80% of its problems.
 - Every problem checks your answer instantly, offers hints, and shows a worked solution.
 - Labs have missions — small goals that prove you understand what the controls do.
-- Progress is saved automatically to `~/.local/share/ml-academy/progress.json`.
+- Progress is saved automatically to `~/.local/share/ml-academy/progress.json`, and settings to `settings.json` beside it.
 
 ## Keys — course map
 - `/` search every lesson and practice question, `g` the glossary of key terms, `m` your bookmarks (all open the lesson you pick), `s` your statistics
+- `o` settings: choose a dark, light or high-contrast theme (saved in `settings.json` beside your progress)
 - ↑/↓ move, →/Enter open, ← back to the module list
 - `c` continue where you left off, `?` this help, `q` quit
 - `x` export your progress to `ml-academy-progress.json` in your home folder (Documents on Windows); `i` merges that file back in — copy it between computers, or between the terminal and window apps
@@ -572,7 +596,9 @@ mod tests {
         let _ = screen(&mut app, 120, 40);
         assert!(app.store.lesson(&first.id).unwrap().read);
 
-        // practise: answer every part of every problem correctly
+        // practise: answer every part of every problem correctly (the answers
+        // come from the lesson, so it must have no generated problems)
+        assert!(first.problems.iter().all(|p| p.template.is_none()));
         app.on_key(key(KeyCode::Char('p')));
         assert!(screen(&mut app, 120, 40).contains("Problem 1 of"));
         for problem in &first.problems {

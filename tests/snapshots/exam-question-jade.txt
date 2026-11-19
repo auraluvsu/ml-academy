@@ -1,7 +1,7 @@
  Module 2 exam   Question 1 of 12   ● ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ○
 
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ What is the period of the wave y = 3 sin(2t)? (You can type pi.)                                                     │
+│ For y = x^2, find the gradient of the secant joining the points where x = 1 and x = 3.                               │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

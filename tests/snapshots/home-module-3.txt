@@ -1,6 +1,6 @@
 
  ML ACADEMY   from GCSE maths to neural networks, built from scratch
- Read, practise, experiment.   / search · g glossary · m bookmarks · s stats
+ Read, practise, experiment.   / search · g glossary · m bookmarks · s stats · o settings
 ┌ Modules ─────────────────────────────────┐┌ Module 3 · Linear Algebra from Scratch ──────────────────────────────────┐
 │ 1 Foundation GCSE Maths Bridge     0%    ││Vectors, dot products, matrices, transformations and eigenvectors — the   │
 │ 2 Higher GCSE & A-Level Core Mat   0%    ││language data is written in.                                              │
@@ -10,7 +10,7 @@
 │ 6 Capstone Model Builder           0%    ││  ○ 3.1.2 Geometric intuition: arrows, directions and linear combin 0/8   │
 │                                          ││  ⚗ Lab · Vector Lab                                       0/3 missions   │
 │                                          ││─ 3.2  Dot products, norms and similarity                                 │
-│                                          ││  ○ 3.2.1 The dot product and vector norms                          0/8   │
+│                                          ││  ○ 3.2.1 The dot product and vector norms                          0/9   │
 │                                          ││  ○ 3.2.2 Cosine similarity and orthogonality                       0/8   │
 │                                          ││  ⚗ Lab · Vector Lab                                       0/3 missions   │
 │                                          ││─ 3.3  Matrices: multiplication, determinants and inverses                │
@@ -31,6 +31,6 @@
 │                                          ││                                                                          │
 └──────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────┘
 ┌ Overall progress ────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                                    Lessons 0/50 · Problems 0/371 · Missions 0/36                                     │
+│                                    Lessons 0/50 · Problems 0/379 · Missions 0/36                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  ↑↓ move · → open · ← back · 1-6 module · x export · i import · ? help · q quit

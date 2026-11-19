@@ -321,3 +321,11 @@ H: Compute both distances. For A: dx = 3, dy = 4. For B: dx = 1, dy = 2.
 S: Distance to A = sqrt(3^2 + 4^2) = 5.
 S: Distance to B = sqrt(1^2 + 2^2) = sqrt(5), about 2.24.
 S: **B is nearer** — a 1-nearest-neighbour classifier would copy B's label.
+
+Q: Find the distance between the points ({a}, {b}) and ({c}, {d}), to 2 decimal places.
+G: a = int(-5, 5); b = int(-5, 5); p = int(1, 8); q = int(1, 8); c = a + p; d = b + q
+A: num {= sqrt(p^2 + q^2)} ~0.006
+V: sqrt(({c} - ({a}))^2 + ({d} - ({b}))^2)
+H: Find the differences in x and in y, then use Pythagoras.
+S: Δx = {c} − ({a}) = {p} and Δy = {d} − ({b}) = {q}
+S: distance = √({p}² + {q}²) = √{= p^2 + q^2} ≈ **{= sqrt(p^2 + q^2)}**

@@ -24,13 +24,15 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     /// Not a check: renders a screen to a PNG for eyeballing the look.
-    /// `SCREEN=lab:mlp KEYS=space,tick*40 OUT=/tmp/x.png SIZE=120x36 PX=17 \
+    /// `SCREEN=lab:mlp KEYS=space,tick*40 OUT=/tmp/x.png SIZE=120x36 PX=17 THEME=light \
     ///   cargo test --features gui save_screenshot -- --ignored`
     #[test]
     #[ignore]
     fn save_screenshot() {
         theme::set_skin(theme::Skin::Jade);
         let mut app = testkit::app("gui-shot");
+        let chosen = std::env::var("THEME").ok().and_then(|t| serde_json::from_str(&format!("\"{t}\"")).ok());
+        theme::set_theme(chosen.unwrap_or_default());
         testkit::drive(&mut app, &std::env::var("SCREEN").unwrap_or_default(), &std::env::var("KEYS").unwrap_or_default());
         let size = std::env::var("SIZE").unwrap_or_else(|_| "120x36".into());
         let (cols, rows) = size.split_once('x').map(|(w, h)| (w.parse().unwrap(), h.parse().unwrap())).unwrap();
@@ -44,6 +46,7 @@ mod tests {
         println!("wrote {out}: {w}x{h} px, cell {}x{}", fonts.cell_w, fonts.cell_h);
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
         theme::set_skin(theme::Skin::Classic);
+        theme::set_theme(theme::Theme::Dark);
     }
 
     /// Not a check: regenerates `assets/windows/ml-academy.ico` from the

@@ -257,6 +257,14 @@ V: (50 - 40) / 50 * 100
 H: Percentage change = (change ÷ original) x 100. Use the original value on the bottom.
 S: Change = 50 - 40 = 10. Original = 50.
 S: 10 / 50 x 100 = **20%** decrease.
+
+Q: A price of £{p} goes up by {r}%. What is the new price?
+G: p = choice(40, 60, 80, 120, 150, 200, 250, 320); r = choice(5, 10, 15, 20, 25, 30, 40)
+A: num {= p*(1 + r/100)} ~0.01
+V: {p} * (1 + {r}/100)
+H: An increase of {r}% means multiplying by 1 + {r}/100.
+S: The multiplier is 1 + {r}/100 = {= 1 + r/100}.
+S: {p} × {= 1 + r/100} = **£{= p*(1 + r/100)}**
 %% LESSON: Standard form and powers of ten
 # Standard form and powers of ten
 

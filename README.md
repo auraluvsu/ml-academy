@@ -11,7 +11,7 @@ executable. There are two front-ends over the same course:
   app bundle on macOS and `ml-academy-gui` on Linux
 
 - **50 lessons** in six modules, each with worked examples and ASCII diagrams
-- **371 practice problems** with instant validation, progressive hints and
+- **379 practice problems** with instant validation, progressive hints and
   worked solutions (many are multi-step)
 - **13 interactive labs** with 36 missions: tweak hyperparameters and watch
   loss curves and decision boundaries update live
@@ -24,6 +24,8 @@ executable. There are two front-ends over the same course:
   earns the module a ★ on the course map
 - **Statistics**: `s` on the course map shows your streak, time spent,
   problems solved per day, accuracy by module and the lessons to revisit
+- **Themes**: `o` on the course map opens the settings, where you can switch
+  between dark, light and high-contrast colours in both apps
 - **Three capstone models in pure Rust**: a linear regressor, a logistic
   classifier and a multi-layer perceptron with hand-written backpropagation
 
@@ -59,7 +61,11 @@ in your home folder (Documents on Windows), copy that file across, and press
 `i` there to merge it in.
 
 Progress is saved to `~/.local/share/ml-academy/progress.json`
-(`ML_ACADEMY_DATA_DIR` overrides the directory). Each save merges in
+(`ML_ACADEMY_DATA_DIR` overrides the directory), and settings such as the
+theme to `settings.json` beside it. In the dark theme the terminal app uses
+your terminal's own colours; the light and high-contrast themes set every
+colour themselves, so they look the same in any terminal (best with 24-bit
+colour). Each save merges in
 whatever is already on disk, so the terminal and window apps can be open at
 the same time without losing each other's progress. Resetting, or finding the
 file unreadable, first copies it to `progress.json.<unix-time>.bak` beside it;
@@ -147,11 +153,13 @@ src/main.rs         terminal entry point: argument handling, terminal set-up and
 src/bin/ml-academy-gui.rs   window entry point (feature "gui")
 src/cli.rs          --outline, --progress, --selftest, --reset-progress
 src/progress.rs     JSON progress store (atomic writes, corrupt-file backup)
+src/settings.rs     settings.json: the learner's preferences, shared by both front-ends
 src/curriculum/     course structure and the chapter-file parser
 src/engine/         expression parser, answer validators, linear algebra, statistics, calculus, RNG
 src/ml/             linear regression, logistic regression, MLP + backprop, optimizers, k-NN, k-means, decision tree, datasets
 src/labs/           the 13 interactive sandboxes
-src/ui/             screens shared by both front-ends: course map, lesson reader, practice, exams, widgets
+src/ui/             screens shared by both front-ends: course map, lesson reader, practice, exams, settings, widgets
+src/ui/theme.rs     colour schemes (dark, light, high contrast for each front-end) and data colours
 src/gui/            the window front-end: colour scheme, pixel renderer, key mapping, event loop
 assets/fonts/       Adwaita Mono (SIL Open Font License), embedded in the window front-end
 assets/windows/     icon and version resources for the .exe
@@ -182,11 +190,28 @@ Q: Question text
 I: stable-id                       (optional: progress key; defaults to a hash of the question)
 O: an option                       (multiple choice only)
 P: prompt for one step             (optional; repeat P:/A: for multi-step problems)
+G: a = int(2, 9); x = nz(-5, 5)    (optional: a generated problem, see below)
 A: num 5/8 ~0.01                   (answer kind and value: see below)
 V: 3/8 + 1/4                       (independent expression that must equal a num answer)
 H: a hint                          (repeatable)
 S: worked solution                 (repeatable)
 ```
+
+A problem with `G:` lines is **generated**: it gets fresh numbers every
+practice session. `G:` defines single-letter variables in order — `int(lo, hi)`,
+`nz(lo, hi)` (never zero), `choice(p, q, …)` or any expression of earlier
+variables — and `{a}` or `{= a*x + b}` anywhere in the problem is replaced
+by the value. Other braces, like the set answer `{2, 3}`, are left alone.
+
+```
+Q: Solve {a}x + {b} = {c}.
+G: a = int(2, 9); x = nz(-6, 9); b = int(1, 20); c = a*x + b
+A: num {x}
+V: ({c} - {b}) / {a}
+S: x = **{x}**
+```
+
+`cargo test` checks 200 variants of every generated problem.
 
 Answer kinds (`~tol` sets the tolerance where numbers are compared):
 

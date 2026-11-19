@@ -1,0 +1,36 @@
+
+ SETTINGS   changes apply at once and are saved for next time
+ Saved in settings.json beside your progress file (? shows where)
+┌ Settings ────────────────────────────────────────────────┐┌ Preview ─────────────────────────────────────────────────┐
+│                                                          ││                                                          │
+│ ▸ Theme        ◂ Light ▸                                 ││ ## A heading                                             │
+│     Dark text on a light background, for bright rooms    ││ Body text with emphasis and code.                        │
+│     and printed-page habits.                             ││ Hints and keys are dimmed.                               │
+│                                                          ││                                                          │
+│                                                          ││ ✔ Correct   ✘ Not quite                                  │
+│                                                          ││ ⚗ Lab · Gradient Descent Playground                      │
+│                                                          ││  Selected    Highlighted                                 │
+│                                                          ││                                                          │
+│                                                          ││ Classes   ● ▲ ■ ◆ ★ ▼                                    │
+│                                                          ││ Regions   ● ▲ ■ ◆ ★ ▼                                    │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+└──────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
+ ↑/↓ choose · ←/→ change · Esc back · ? help
