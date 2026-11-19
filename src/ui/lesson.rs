@@ -25,6 +25,11 @@ pub struct LessonView {
 const NOTE_LINES: u16 = 6;
 
 impl LessonView {
+    /// Whether keys are going into the note editor.
+    pub fn typing(&self) -> bool {
+        self.editing.is_some()
+    }
+
     pub fn new(id: String) -> Self {
         LessonView { id, scroll: 0, cache: None, viewport: 20, editing: None }
     }

@@ -13,11 +13,11 @@
 │     to select text the usual way. The window app         ││                                                          │
 │     always uses the mouse.                               ││ Classes   ● ▲ ■ ◆ ★ ▼                                    │
 │                                                          ││ Regions   ● ▲ ■ ◆ ★ ▼                                    │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
+│   Keys                                                   ││                                                          │
+│     No remaps. To add some, edit settings.json, e.g.     ││                                                          │
+│     "keys": { "alt+s": "f2", "ctrl+d": "pgdn" }          ││                                                          │
+│     makes Alt+S act as F2 and Ctrl+D as PgDn.            ││                                                          │
+│     Then press r here to load them.                      ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
@@ -33,4 +33,4 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
- ↑/↓ choose · ←/→ change · Esc back · ? help
+ ↑/↓ choose · ←/→ change · r reload settings.json · Esc back · ? all keys
