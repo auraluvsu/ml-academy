@@ -6,6 +6,19 @@ use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+/// Fields this version doesn't know about, kept so they are written back
+/// unchanged. A newer version may add fields (as exams and reviews were
+/// added); without this, running an older binary after a newer one would
+/// drop that progress the next time it saved.
+pub type Extra = serde_json::Map<String, serde_json::Value>;
+
+/// Keep the other copy's unknown fields too; ours win where both have one.
+fn merge_extra(ours: &mut Extra, theirs: &Extra) {
+    for (key, value) in theirs {
+        ours.entry(key.clone()).or_insert_with(|| value.clone());
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct LessonProgress {
@@ -37,10 +50,12 @@ pub struct LessonProgress {
     pub answers: u32,
     /// How many of those were right.
     pub correct: u32,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// What happened on one day (UTC).
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct DayActivity {
     pub answers: u32,
@@ -49,6 +64,8 @@ pub struct DayActivity {
     pub solved: u32,
     /// Seconds spent actively using the app.
     pub seconds: u32,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl DayActivity {
@@ -57,6 +74,7 @@ impl DayActivity {
         self.correct = self.correct.max(other.correct);
         self.solved = self.solved.max(other.solved);
         self.seconds = self.seconds.max(other.seconds);
+        merge_extra(&mut self.extra, &other.extra);
     }
 
     pub fn is_active(&self) -> bool {
@@ -95,10 +113,12 @@ pub struct LabProgress {
     pub visits: u32,
     /// Ids of completed missions.
     pub missions: BTreeSet<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// End-of-module exam results for one module.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct ExamProgress {
     /// Exams finished.
@@ -108,6 +128,8 @@ pub struct ExamProgress {
     /// When the exam was first passed (seconds since 1970), or 0.
     pub passed_at: u64,
     pub last_at: u64,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl ExamProgress {
@@ -123,6 +145,7 @@ impl ExamProgress {
             self.passed_at = other.passed_at;
         }
         self.last_at = self.last_at.max(other.last_at);
+        merge_extra(&mut self.extra, &other.extra);
     }
 }
 
@@ -140,6 +163,8 @@ pub struct ReviewCard {
     /// When it was last updated (milliseconds since 1970); the newer card
     /// wins when two copies of the app merge.
     pub at: u64,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// Days until a card in box 1, 2, … is due again.
@@ -171,6 +196,8 @@ pub struct Progress {
     pub reviews: BTreeMap<String, ReviewCard>,
     pub started_at: u64,
     pub updated_at: u64,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// The prefix given to a problem stored by position, as version 1 files
@@ -230,6 +257,7 @@ impl LessonProgress {
         }
         self.answers = self.answers.max(other.answers);
         self.correct = self.correct.max(other.correct);
+        merge_extra(&mut self.extra, &other.extra);
     }
 }
 
@@ -237,6 +265,7 @@ impl LabProgress {
     fn merge(&mut self, other: &LabProgress) {
         self.visits = self.visits.max(other.visits);
         self.missions.extend(other.missions.iter().cloned());
+        merge_extra(&mut self.extra, &other.extra);
     }
 }
 
@@ -295,6 +324,7 @@ impl Progress {
             self.started_at = other.started_at;
         }
         self.updated_at = self.updated_at.max(other.updated_at);
+        merge_extra(&mut self.extra, &other.extra);
     }
 }
 
@@ -887,18 +917,18 @@ mod tests {
         s.mark_solved("a", "q1", 5); // not new: doesn't count again
         s.add_time(90);
         s.add_time(0);
-        let day = Store::load(path.clone()).data.days[&today()];
-        assert_eq!(day, DayActivity { answers: 2, correct: 1, solved: 1, seconds: 90 });
+        let day = Store::load(path.clone()).data.days[&today()].clone();
+        assert_eq!(day, DayActivity { answers: 2, correct: 1, solved: 1, seconds: 90, ..Default::default() });
         assert!(day.is_active());
         let a = s.lesson("a").unwrap();
         assert_eq!((a.answers, a.correct), (2, 1));
 
         let mut other = Progress::default();
-        other.days.insert(today(), DayActivity { answers: 5, correct: 0, solved: 0, seconds: 10 });
+        other.days.insert(today(), DayActivity { answers: 5, correct: 0, solved: 0, seconds: 10, ..Default::default() });
         other.days.insert("2020-01-01".into(), DayActivity { seconds: 30, ..Default::default() });
         let mut merged = s.data.clone();
         merged.merge(&other);
-        assert_eq!(merged.days[&today()], DayActivity { answers: 5, correct: 1, solved: 1, seconds: 90 });
+        assert_eq!(merged.days[&today()], DayActivity { answers: 5, correct: 1, solved: 1, seconds: 90, ..Default::default() });
         assert!(!merged.days["2020-01-01"].is_active());
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
@@ -1145,19 +1175,71 @@ mod tests {
         let first = s.exam(1).unwrap().passed_at;
         assert!(!s.record_exam(1, 100), "passing again isn't news");
         assert!(!s.record_exam(1, 40));
-        let e = *Store::load(path.clone()).exam(1).unwrap();
+        let e = Store::load(path.clone()).exam(1).unwrap().clone();
         assert_eq!((e.attempts, e.best, e.passed_at), (4, 100, first));
         assert!(!s.exam_passed(2));
 
         // merging keeps the best score and the earliest pass
         let mut ours = Progress::default();
-        ours.exams.insert("1".into(), ExamProgress { attempts: 2, best: 70, passed_at: 0, last_at: 5 });
+        ours.exams.insert("1".into(), ExamProgress { attempts: 2, best: 70, passed_at: 0, last_at: 5, ..Default::default() });
         let mut theirs = Progress::default();
-        theirs.exams.insert("1".into(), ExamProgress { attempts: 1, best: 90, passed_at: 3, last_at: 3 });
-        theirs.exams.insert("2".into(), ExamProgress { attempts: 1, best: 85, passed_at: 4, last_at: 4 });
+        theirs.exams.insert("1".into(), ExamProgress { attempts: 1, best: 90, passed_at: 3, last_at: 3, ..Default::default() });
+        theirs.exams.insert("2".into(), ExamProgress { attempts: 1, best: 85, passed_at: 4, last_at: 4, ..Default::default() });
         ours.merge(&theirs);
-        assert_eq!(ours.exams["1"], ExamProgress { attempts: 2, best: 90, passed_at: 3, last_at: 5 });
+        assert_eq!(ours.exams["1"], ExamProgress { attempts: 2, best: 90, passed_at: 3, last_at: 5, ..Default::default() });
         assert!(ours.exams["2"].passed());
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    /// A file written by a newer version, with fields this one has never
+    /// heard of, keeps them when this version saves: running an older binary
+    /// after a newer one must not lose the newer one's progress.
+    #[test]
+    fn fields_from_a_newer_version_survive_a_save() {
+        let path = temp_path("newer-fields");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let newer = serde_json::json!({
+            "version": 2,
+            "lessons": { "m1.c1.l1": { "read": true, "solved": ["a"], "mastery": 0.7 } },
+            "labs": { "graph": { "visits": 1, "best_time": 12 } },
+            "days": { "2026-11-19": { "answers": 3, "focus": { "minutes": 20 } } },
+            "exams": { "1": { "attempts": 1, "best": 90, "passed_at": 5, "stars": 2 } },
+            "reviews": { "m1.c1.l1/a": { "lesson": "m1.c1.l1", "problem": "a", "level": 2, "due": 9, "at": 1, "ease": 2.5 } },
+            "achievements": ["first-lesson"],
+            "streak_freeze": { "left": 1 }
+        });
+        std::fs::write(&path, newer.to_string()).unwrap();
+
+        let mut store = Store::load(path.clone());
+        assert!(store.last_error.is_none());
+        assert!(store.is_solved("m1.c1.l1", "a"), "the fields this version knows still load");
+        store.mark_solved("m1.c1.l1", "b", 7); // saves
+        assert!(store.last_error.is_none());
+
+        let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved["achievements"], serde_json::json!(["first-lesson"]));
+        assert_eq!(saved["streak_freeze"]["left"], 1);
+        assert_eq!(saved["lessons"]["m1.c1.l1"]["mastery"], 0.7);
+        assert_eq!(saved["labs"]["graph"]["best_time"], 12);
+        assert_eq!(saved["days"]["2026-11-19"]["focus"]["minutes"], 20);
+        assert_eq!(saved["exams"]["1"]["stars"], 2);
+        assert_eq!(saved["reviews"]["m1.c1.l1/a"]["ease"], 2.5);
+        // and the change this version made is there too
+        let solved = &saved["lessons"]["m1.c1.l1"]["solved"];
+        assert!(solved.as_array().unwrap().contains(&serde_json::json!("b")));
+
+        // merging (another copy saved meanwhile) keeps both copies' extras; ours win a clash
+        let mut ours = Progress::default();
+        ours.extra.insert("shared".into(), serde_json::json!("ours"));
+        let mut theirs = Progress::default();
+        theirs.extra.insert("shared".into(), serde_json::json!("theirs"));
+        theirs.extra.insert("only_theirs".into(), serde_json::json!(1));
+        theirs.lessons.insert("x".into(), LessonProgress { read: true, ..Default::default() });
+        theirs.lessons.get_mut("x").unwrap().extra.insert("mastery".into(), serde_json::json!(0.5));
+        ours.merge(&theirs);
+        assert_eq!(ours.extra["shared"], "ours");
+        assert_eq!(ours.extra["only_theirs"], 1);
+        assert_eq!(ours.lessons["x"].extra["mastery"], 0.5);
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
