@@ -11,6 +11,7 @@ pub mod engine;
 pub mod labs;
 pub mod ml;
 pub mod progress;
+pub mod settings;
 pub mod ui;
 
 #[cfg(feature = "gui")]
