@@ -64,3 +64,16 @@ momentum | An optimiser that keeps a running average of past gradients to roll t
 Adam | An optimiser combining momentum with a per-parameter step size. | 5.4.1
 regularization | Anything that discourages overfitting, such as weight decay or dropout. | 5.4.2
 dropout | Randomly switching off neurons during training so the network can't rely on any one. | 5.4.2
+expected value | The probability-weighted average of a random variable, E[X] = sum of x P(X = x): its long-run mean. | 2.5.1
+binomial distribution | The number of successes in n independent trials that each succeed with probability p; mean np, variance np(1 - p). | 2.5.1
+likelihood ratio | How many times more probable the evidence is if a hypothesis is true than if it is false; it multiplies the odds. | 2.5.2
+naive Bayes | A classifier that applies Bayes' theorem assuming the features are independent once the class is known. | 2.5.2
+Laplace smoothing | Adding 1 to every count before estimating probabilities, so nothing unseen gets probability zero. | 2.5.2
+entropy | The average surprise of a distribution, -sum p log p: how uncertain its outcome is. | 2.5.3
+KL divergence | The extra surprise from using distribution q when the truth is p: cross-entropy minus entropy, never negative. | 2.5.3
+partial derivative | The rate of change of a function of several variables as one of them moves and the others stay fixed. | 2.6.1
+Jacobian | The matrix of all partial derivatives of a vector function: one row per output, one column per input. | 2.6.2
+covariance | The average product of two centred features: positive when they rise together, negative when one falls as the other rises. | 3.5.1
+principal component analysis | Finding the directions of greatest variance in data (eigenvectors of its covariance matrix) to describe it with fewer numbers. | 3.5.1
+explained variance ratio | The share of a dataset's total variance captured by a principal component: its eigenvalue over the sum of all of them. | 3.5.1
+singular value decomposition | Writing any matrix as U Σ V^T: a rotation, a stretch along the axes by the singular values, and another rotation. | 3.5.2

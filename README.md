@@ -10,13 +10,13 @@ executable. There are two front-ends over the same course:
   charcoal (`#0d0d0d`) and jade (`#00a86b`): `ml-academy.exe` on Windows, an
   app bundle on macOS and `ml-academy-gui` on Linux
 
-- **50 lessons** in six modules, each with worked examples and ASCII diagrams
-- **379 practice problems** with instant validation, progressive hints and
+- **57 lessons** in six modules, each with worked examples and ASCII diagrams
+- **431 practice problems** with instant validation, progressive hints and
   worked solutions (many are multi-step)
 - **13 interactive labs** with 36 missions: tweak hyperparameters and watch
   loss curves and decision boundaries update live
 - **Search and a glossary**: `/` finds any lesson or practice question, `g`
-  lists 63 key terms with one-line definitions and links to their lessons
+  lists 76 key terms with one-line definitions and links to their lessons
 - **Bookmarks and notes**: in a lesson, `m` bookmarks it and `e` keeps a note
   on it; `m` on the course map lists your bookmarks
 - **End-of-module exams**: twelve mixed questions from every lesson in a
@@ -137,8 +137,8 @@ works with the standard Rust toolchain. The same front-end also runs on Linux
 | Module | Topic |
 | --- | --- |
 | 1 | Foundation GCSE Maths Bridge — number, algebra, straight-line graphs, probability, averages |
-| 2 | Higher GCSE & A-Level Core Maths — functions, exponentials/logs, trigonometry, distance, calculus, statistics |
-| 3 | Linear Algebra from Scratch — vectors, dot products, norms, matrices, determinants, eigenvectors |
+| 2 | Higher GCSE & A-Level Core Maths — functions, exponentials/logs, trigonometry, distance, calculus, statistics, distributions and Bayes, entropy and cross-entropy, partial derivatives, gradients and Jacobians |
+| 3 | Linear Algebra from Scratch — vectors, dot products, norms, matrices, determinants, eigenvectors, covariance and PCA, the SVD |
 | 4 | Classical Machine Learning — the ML workflow, linear and logistic regression, trees, k-NN, k-means |
 | 5 | Deep Learning — perceptrons, MLPs, activations, forward/backward propagation, optimizers, regularization |
 | 6 | Capstone Model Builder — build, train and evaluate three models |

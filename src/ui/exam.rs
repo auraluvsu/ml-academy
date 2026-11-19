@@ -318,7 +318,11 @@ impl ExamView {
                 Style::new().fg(theme::ACCENT).add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
             )),
             Line::default(),
-            Line::from(format!("{n} questions drawn from all {lessons} lessons of this module, in a mixed order.")),
+            Line::from(if lessons <= n {
+                format!("{n} questions drawn from all {lessons} lessons of this module, in a mixed order.")
+            } else {
+                format!("{n} questions, each from a different one of this module's {lessons} lessons, in a mixed order.")
+            }),
             Line::default(),
             Line::from(vec![
                 Span::raw("• "),
