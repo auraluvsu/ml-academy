@@ -29,6 +29,9 @@ const SCREENS: &[(&str, &str, &str)] = &[
     ("search", "", "/,gradient descent"),
     ("glossary", "", "g"),
     ("bookmarks", "", "m"),
+    ("exam", "exam:1", ""),
+    ("exam-question", "exam:1", "enter"),
+    ("exam-results", "exam:1", "enter,skip*12,down*2"),
     ("settings", "", "o"),
     ("settings-light", "", "o,right"),
 ];

@@ -1,6 +1,7 @@
 //! The terminal user interface: application state, event loop and screens.
 
 pub mod clipboard;
+pub mod exam;
 pub mod finder;
 pub mod home;
 pub mod lesson;
@@ -40,6 +41,8 @@ pub enum Action {
     OpenSettings,
     OpenPractice(String),
     OpenLab(String),
+    /// The end-of-module exam for a module (an index into `course.modules`).
+    OpenExam(usize),
     Help,
     ExportProgress,
     ImportProgress,
@@ -51,6 +54,7 @@ enum Screen {
     Lab { id: &'static str, lab: Box<dyn Lab> },
     Finder(finder::FinderView),
     Stats(stats::StatsView),
+    Exam(exam::ExamView),
     Settings(settings::SettingsView),
 }
 
@@ -117,6 +121,7 @@ impl App {
             Some(Screen::Practice(view)) => view.paste(text),
             Some(Screen::Lesson(view)) => view.paste(text),
             Some(Screen::Finder(view)) => view.paste(text),
+            Some(Screen::Exam(view)) => view.paste(text),
             _ => {}
         }
     }
@@ -164,6 +169,7 @@ impl App {
             Some(Screen::Practice(view)) => view.on_key(key, &self.course, &mut self.store),
             Some(Screen::Finder(view)) => view.on_key(key, &self.course),
             Some(Screen::Stats(view)) => view.on_key(key, &self.course, &self.store),
+            Some(Screen::Exam(view)) => view.on_key(key, &self.course, &mut self.store),
             Some(Screen::Settings(view)) => {
                 let (action, message) = view.on_key(key, &mut self.settings);
                 if let Some(m) = message {
@@ -182,6 +188,17 @@ impl App {
         };
         self.apply(action);
         self.record_missions();
+        self.take_exam_message();
+    }
+
+    /// Show a newly earned exam badge.
+    fn take_exam_message(&mut self) {
+        if let Some(text) = self.stack.iter_mut().find_map(|s| match s {
+            Screen::Exam(view) => view.message.take(),
+            _ => None,
+        }) {
+            self.toast(text);
+        }
     }
 
     pub(crate) fn apply(&mut self, action: Action) {
@@ -243,6 +260,11 @@ impl App {
                     self.stack.push(Screen::Practice(practice::PracticeView::new(l)));
                 }
             }
+            Action::OpenExam(module) => {
+                if module < self.course.modules.len() {
+                    self.stack.push(Screen::Exam(exam::ExamView::new(&self.course, module, crate::progress::now_ms())));
+                }
+            }
             Action::OpenLab(id) => {
                 if let (Some(info), Some(lab)) = (labs::info(&id), labs::create(&id)) {
                     self.store.visit_lab(info.id);
@@ -272,11 +294,20 @@ impl App {
     /// Advance animations. Returns true if a redraw is needed.
     pub fn tick(&mut self) -> bool {
         let mut dirty = false;
-        if let Some(Screen::Lab { lab, .. }) = self.stack.last_mut() {
-            dirty |= lab.tick();
-        }
-        if dirty {
-            self.record_missions();
+        match self.stack.last_mut() {
+            Some(Screen::Lab { lab, .. }) => {
+                if lab.tick() {
+                    dirty = true;
+                    self.record_missions();
+                }
+            }
+            Some(Screen::Exam(view)) => {
+                if view.tick(&self.course, &mut self.store) {
+                    dirty = true;
+                    self.take_exam_message();
+                }
+            }
+            _ => {}
         }
         if self.toast.as_ref().is_some_and(|(_, at)| at.elapsed() > TOAST_TIME) {
             self.toast = None;
@@ -308,6 +339,7 @@ impl App {
             Some(Screen::Practice(view)) => view.draw(f, area, &self.course, &self.store),
             Some(Screen::Finder(view)) => view.draw(f, area, &self.course),
             Some(Screen::Stats(view)) => view.draw(f, area, &self.course, &self.store),
+            Some(Screen::Exam(view)) => view.draw(f, area, &self.course, &self.store),
             Some(Screen::Settings(view)) => view.draw(f, area, &self.settings),
             Some(Screen::Lab { id, lab }) => {
                 let info = labs::info(id).expect("lab is registered");
@@ -404,6 +436,9 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 - `y` copies the lesson's code and diagrams; after a problem, `y` copies its worked solution
 - Paste into an answer with your terminal's paste (Ctrl+Shift+V or Cmd+V), or Ctrl+V in the window app
 
+## End-of-module exams
+The last entry in each module is its exam: twelve questions drawn from all of the module's lessons, with no hints, one try each and an optional time limit (`t` before you start). Score 80% or more to pass and the module gets a ★ on the course map. Afterwards, every question is shown with your answer, the correct one and the worked solution; `o` opens its lesson and `r` draws a new exam.
+
 ## Keys — practice
 - Type your answer and press Enter. Fractions (`3/4`), decimals and sums (`2*3+1`) all work.
 - Tab shows a hint (each hint costs a quarter of that problem's mark, down to a quarter), F2 reveals the worked solution (the problem then counts as unsolved), Ctrl+N skips
@@ -478,14 +513,19 @@ pub(crate) mod testkit {
         out
     }
 
-    /// Open a screen (`lab:mlp`, `lesson:m1.c1.l1`, `practice:m1.c1.l1`, or
-    /// anything else for the course map) and replay a comma-separated key
+    /// Open a screen (`lab:mlp`, `lesson:m1.c1.l1`, `practice:m1.c1.l1`,
+    /// `exam:0`, or anything else for the course map) and replay a comma-separated key
     /// script such as `enter,down*3,tick*40,hello`.
     pub fn drive(app: &mut App, target: &str, keys: &str) {
         match target.split_once(':') {
             Some(("lab", id)) => app.apply(Action::OpenLab(id.into())),
             Some(("lesson", id)) => app.apply(Action::OpenLesson(id.into())),
             Some(("practice", id)) => app.apply(Action::OpenPractice(id.into())),
+            // a fixed draw of questions, so the screen is the same every run
+            Some(("exam", m)) => {
+                let module = m.parse().expect("exam:<module index>");
+                app.stack.push(Screen::Exam(exam::ExamView::new(&app.course, module, 1)));
+            }
             _ => {}
         }
         for k in keys.split(',').filter(|k| !k.is_empty()) {
@@ -504,6 +544,7 @@ pub(crate) mod testkit {
                     "right" => app.on_key(key(KeyCode::Right)),
                     "f2" => app.on_key(key(KeyCode::F(2))),
                     "pgdn" => app.on_key(key(KeyCode::PageDown)),
+                    "skip" => app.on_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL)),
                     text => type_text(app, text),
                 }
             }

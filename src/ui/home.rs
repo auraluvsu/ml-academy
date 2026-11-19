@@ -17,6 +17,8 @@ enum Entry {
     Chapter(String),
     Lesson(String),
     Lab(String),
+    /// The module's end-of-module exam.
+    Exam,
 }
 
 pub struct Home {
@@ -32,6 +34,10 @@ fn entries(course: &Course, module: usize) -> Vec<Entry> {
         out.push(Entry::Chapter(format!("{}.{}  {}", module + 1, ci + 1, ch.title)));
         out.extend(ch.lessons.iter().map(|l| Entry::Lesson(l.id.clone())));
         out.extend(ch.labs.iter().map(|l| Entry::Lab(l.clone())));
+    }
+    if course.modules[module].chapters.iter().flat_map(|c| &c.lessons).any(|l| !l.problems.is_empty()) {
+        out.push(Entry::Chapter("Exam".into()));
+        out.push(Entry::Exam);
     }
     out
 }
@@ -123,6 +129,7 @@ impl Home {
                     match entries(course, self.module).get(self.selected[self.module]) {
                         Some(Entry::Lesson(id)) => return Action::OpenLesson(id.clone()),
                         Some(Entry::Lab(id)) => return Action::OpenLab(id.clone()),
+                        Some(Entry::Exam) => return Action::OpenExam(self.module),
                         _ => {}
                     }
                 }
@@ -166,6 +173,12 @@ impl Home {
                     Span::styled(format!(" {} ", m.number), Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD)),
                     Span::raw(format!("{title:<31}")),
                     Span::styled(format!("{pct:>3}%"), if pct == 100 { Style::new().fg(theme::GOOD) } else { theme::dim() }),
+                    // the mastery badge for a passed exam
+                    if store.exam_passed(m.number) {
+                        Span::styled(" ★", Style::new().fg(theme::GOOD).add_modifier(Modifier::BOLD))
+                    } else {
+                        Span::raw("")
+                    },
                 ]))
             })
             .collect();
@@ -223,6 +236,23 @@ impl Home {
                         Span::styled(score, style),
                     ]))
                 }
+                Entry::Exam => {
+                    let exam = store.exam(module.number);
+                    let passed = exam.is_some_and(|e| e.passed());
+                    let score = match exam {
+                        Some(e) => format!("best {}%{}", e.best, if passed { " ★" } else { "" }),
+                        None => "not taken".into(),
+                    };
+                    let name = format!("Module {} exam", module.number);
+                    let pad = width.saturating_sub(name.chars().count() + score.chars().count() + 7);
+                    let style = if passed { Style::new().fg(theme::GOOD) } else { Style::new().fg(theme::HEADING) };
+                    ListItem::new(Line::from(vec![
+                        Span::styled(if passed { "  ★ " } else { "  ◆ " }, style),
+                        Span::styled(name, style),
+                        Span::raw(" ".repeat(pad)),
+                        Span::styled(score, style),
+                    ]))
+                }
                 Entry::Lab(id) => {
                     let info = labs::info(id);
                     let title = info.map(|i| i.title).unwrap_or("?");
@@ -267,6 +297,18 @@ impl Home {
                 }
             }
             Some(Entry::Lab(id)) => labs::info(id).map(|i| i.blurb.to_string()).unwrap_or_default(),
+            Some(Entry::Exam) => {
+                let about = format!(
+                    "{} mixed questions from every lesson · no hints · one try each · pass mark {}%",
+                    crate::ui::exam::QUESTIONS,
+                    crate::progress::EXAM_PASS_MARK
+                );
+                match store.exam(module.number) {
+                    Some(e) if e.passed() => format!("Passed ★ · best {}% after {} attempt(s) · {about}", e.best, e.attempts),
+                    Some(e) => format!("Best {}% after {} attempt(s) · {about}", e.best, e.attempts),
+                    None => format!("Test yourself on the whole module · {about}"),
+                }
+            }
             _ => String::new(),
         };
         f.render_widget(
@@ -345,6 +387,29 @@ mod tests {
         for lab in ["linreg", "logreg", "mlp"] {
             assert!(opened.iter().any(|l| l == lab), "capstone lab {lab} not reachable: {opened:?}");
         }
+    }
+
+    #[test]
+    fn every_module_ends_with_its_exam_and_shows_the_badge() {
+        let course = Course::load().unwrap();
+        let mut home = Home::new(&course, None);
+        for m in 0..course.modules.len() {
+            home.on_key(key(KeyCode::Char(char::from(b'1' + m as u8))), &course);
+            home.focus_entries = true;
+            for _ in 0..80 {
+                home.on_key(key(KeyCode::Down), &course);
+            }
+            assert_eq!(home.on_key(key(KeyCode::Enter), &course), Action::OpenExam(m));
+            home.focus_entries = false;
+        }
+
+        let mut app = app("home-badge");
+        let plain = screen(&mut app, 120, 36);
+        assert!(!plain.contains("0% ★"));
+        app.store.record_exam(1, 90);
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("Foundation GCSE Maths Bridge     0% ★"), "{s}");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
     }
 
     #[test]

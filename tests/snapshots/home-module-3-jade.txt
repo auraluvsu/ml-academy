@@ -21,8 +21,8 @@
 │                                          ││  ○ 3.4.1 Matrices as transformations                               0/8   │
 │                                          ││  ○ 3.4.2 Eigenvalues, eigenvectors and dimensionality reduction    0/8   │
 │                                          ││  ⚗ Lab · Matrix Transformation Lab                        0/3 missions   │
-│                                          ││                                                                          │
-│                                          ││                                                                          │
+│                                          ││─ Exam                                                                    │
+│                                          ││  ◆ Module 3 exam                                             not taken   │
 │                                          ││                                                                          │
 │                                          ││                                                                          │
 │                                          ││                                                                          │

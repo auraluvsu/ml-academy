@@ -28,6 +28,29 @@ enum Tone {
     Neutral,
 }
 
+/// A problem's question followed by its lettered options, if it has any.
+pub(super) fn question_lines(problem: &Problem, width: usize) -> Vec<Line<'static>> {
+    let mut lines = markdown::render(&problem.question, width);
+    if !problem.options.is_empty() {
+        lines.push(Line::default());
+        for (i, opt) in problem.options.iter().enumerate() {
+            let letter = (b'A' + i as u8) as char;
+            let mut opt_lines = markdown::render(opt, width.saturating_sub(6));
+            if let Some(first) = opt_lines.first_mut() {
+                first.spans.insert(
+                    0,
+                    Span::styled(format!("  {letter})  "), Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD)),
+                );
+            }
+            for l in opt_lines.iter_mut().skip(1) {
+                l.spans.insert(0, Span::raw("      "));
+            }
+            lines.extend(opt_lines);
+        }
+    }
+    lines
+}
+
 pub struct PracticeView {
     lesson_id: String,
     index: usize,
@@ -270,24 +293,7 @@ impl PracticeView {
 
         // ---- question and feedback in one scrollable pane
         let width = body.width.saturating_sub(4).min(100) as usize;
-        let mut lines: Vec<Line> = markdown::render(&problem.question, width);
-        if !problem.options.is_empty() {
-            lines.push(Line::default());
-            for (i, opt) in problem.options.iter().enumerate() {
-                let letter = (b'A' + i as u8) as char;
-                let mut opt_lines = markdown::render(opt, width.saturating_sub(6));
-                if let Some(first) = opt_lines.first_mut() {
-                    first.spans.insert(
-                        0,
-                        Span::styled(format!("  {letter})  "), Style::new().fg(theme::HEADING).add_modifier(Modifier::BOLD)),
-                    );
-                }
-                for l in opt_lines.iter_mut().skip(1) {
-                    l.spans.insert(0, Span::raw("      "));
-                }
-                lines.extend(opt_lines);
-            }
-        }
+        let mut lines: Vec<Line> = question_lines(&problem, width);
         if problem.parts.len() > 1 || !problem.parts[0].prompt.is_empty() {
             lines.push(Line::default());
             for (i, part) in problem.parts.iter().enumerate() {
