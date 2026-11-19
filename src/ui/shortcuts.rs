@@ -17,6 +17,7 @@ pub const COURSE_MAP: Section = Section {
         ("Tab", "switch between the module list and the module's contents"),
         ("1–6", "jump to a module"),
         ("c", "continue with the highlighted lesson"),
+        ("r", "review the problems due today (spaced repetition)"),
         ("/", "search every lesson and practice question"),
         ("g", "the glossary of key terms"),
         ("m", "your bookmarked lessons"),

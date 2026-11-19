@@ -42,6 +42,8 @@ pub enum Action {
     OpenBookmarks,
     OpenStats,
     OpenSettings,
+    /// A review session with the problems due today.
+    OpenReview,
     OpenPractice(String),
     OpenLab(String),
     /// The end-of-module exam for a module (an index into `course.modules`).
@@ -246,6 +248,26 @@ impl App {
                 self.stack.push(Screen::Stats(stats::StatsView::new()));
             }
             Action::OpenSettings => self.stack.push(Screen::Settings(settings::SettingsView::new())),
+            Action::OpenReview => {
+                let today = crate::progress::day_number();
+                let due: Vec<(String, String)> = self
+                    .store
+                    .due_reviews(&self.course, today)
+                    .into_iter()
+                    .take(crate::progress::REVIEW_SESSION)
+                    .map(|c| (c.lesson.clone(), c.problem.clone()))
+                    .collect();
+                if due.is_empty() {
+                    self.toast(match self.store.next_review_day(today) {
+                        Some(day) if day == today + 1 => "Nothing to review today. Next review: tomorrow.".to_string(),
+                        Some(day) => format!("Nothing to review today. Next review: in {} days.", day - today),
+                        None => "Nothing to review yet: practise a lesson and its problems join the queue.".to_string(),
+                    });
+                } else {
+                    let view = practice::PracticeView::review(&self.course, &due, crate::progress::now_ms());
+                    self.stack.push(Screen::Practice(view));
+                }
+            }
             Action::None => {}
             Action::Quit => self.quit = true,
             Action::Help => self.help = Some(0),
@@ -512,6 +534,7 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 - Every problem checks your answer instantly, offers hints, and shows a worked solution.
 - Labs have missions — small goals that prove you understand what the controls do.
 - The last entry in each module is its exam: twelve questions from all of its lessons, with no hints and one try each. Score 80% to earn the module a ★.
+- Every problem you practise joins your review queue: ones you got wrong, needed a hint for or skipped come back the next day, and ones you solve cleanly come back after 3, 7, 16 and then 35 days. Press `r` on the course map to review what's due.
 - Progress is saved automatically to `~/.local/share/ml-academy/progress.json`, and settings to `settings.json` beside it.
 - Paste into an answer with your terminal's paste (Ctrl+Shift+V or Cmd+V), or Ctrl+V in the window app.
 
@@ -924,6 +947,94 @@ mod tests {
         app.on_key(key(KeyCode::Char('x')));
         assert!(app.help.is_none());
         assert!(app.stack.is_empty(), "the closing key did nothing else");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn practice_feeds_the_review_queue_and_r_works_through_it() {
+        let mut app = app("review");
+        // nothing practised yet: r just says so
+        app.on_key(key(KeyCode::Char('r')));
+        assert!(screen(&mut app, 120, 36).contains("Nothing to review yet"));
+        assert!(app.stack.is_empty());
+
+        // practise the first lesson: problem 1 right first time, problem 2
+        // after a wrong answer, then skip the rest
+        let lesson = app.course.lessons().find(|l| l.problems.len() >= 3).unwrap().clone();
+        app.apply(Action::OpenPractice(lesson.id.clone()));
+        for (i, stumble) in [(0, false), (1, true)] {
+            let p = &lesson.problems[i];
+            if stumble {
+                type_text(&mut app, "123456.789");
+                app.on_key(key(KeyCode::Enter));
+            }
+            for part in 0..p.parts.len() {
+                let typed = match app.stack.last() {
+                    Some(Screen::Practice(v)) => v.current_problem(i).parts[part].answer.canonical_input(),
+                    _ => unreachable!(),
+                };
+                type_text(&mut app, &typed);
+                app.on_key(key(KeyCode::Enter));
+            }
+            app.on_key(key(KeyCode::Enter)); // next problem
+        }
+        let card = |app: &App, i: usize| app.store.data.reviews[&format!("{}/{}", lesson.id, lesson.problems[i].id)].clone();
+        let today = crate::progress::day_number();
+        assert_eq!((card(&app, 0).level, card(&app, 0).due), (2, today + 3), "clean: box 2");
+        assert_eq!((card(&app, 1).level, card(&app, 1).due), (1, today + 1), "a wrong answer first: box 1");
+        app.on_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL));
+        assert_eq!(card(&app, 2).level, 1, "skipped: box 1");
+        app.stack.clear();
+
+        // nothing is due today yet
+        assert!(screen(&mut app, 120, 36).contains("nothing due today · next tomorrow"));
+        app.on_key(key(KeyCode::Char('r')));
+        assert!(app.stack.is_empty());
+
+        // make two of them due and review them
+        for i in [0, 1] {
+            let key = format!("{}/{}", lesson.id, lesson.problems[i].id);
+            app.store.data.reviews.get_mut(&key).unwrap().due = today;
+        }
+        assert!(screen(&mut app, 120, 36).contains("2 problems due today"));
+        app.on_key(key(KeyCode::Char('r')));
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("Review · from") && s.contains("Problem 1 of 2"), "{s}");
+        // the weakest box comes first: problem 2 (box 1), answered cleanly
+        for (i, clean) in [(1, true), (0, false)] {
+            let parts = lesson.problems[i].parts.len();
+            if !clean {
+                app.on_key(key(KeyCode::Tab)); // a hint
+            }
+            for part in 0..parts {
+                let typed = match app.stack.last() {
+                    Some(Screen::Practice(v)) => v.current_problem(v.index()).parts[part].answer.canonical_input(),
+                    _ => unreachable!(),
+                };
+                type_text(&mut app, &typed);
+                app.on_key(key(KeyCode::Enter));
+            }
+            app.on_key(key(KeyCode::Enter));
+        }
+        assert_eq!(card(&app, 1).level, 2, "box 1 → 2");
+        assert_eq!(card(&app, 0).level, 1, "a hint sends box 2 back to 1");
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("Review complete") && s.contains("Remembered: 2 of 2"), "{s}");
+        assert!(s.contains("back in 3 days") && s.contains("back tomorrow"), "{s}");
+        assert!(s.contains("Nothing more is due today"), "{s}");
+        app.on_key(key(KeyCode::Enter));
+        assert!(app.stack.is_empty(), "Enter returns to the course map");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn exam_mistakes_join_the_review_queue() {
+        let mut app = app("review-exam");
+        app.apply(Action::OpenExam(0));
+        app.on_key(key(KeyCode::Enter));
+        app.on_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL)); // skip the first question
+        assert_eq!(app.store.data.reviews.len(), 1);
+        assert_eq!(app.store.data.reviews.values().next().unwrap().level, 1);
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
     }
 
