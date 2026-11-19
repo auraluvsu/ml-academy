@@ -38,6 +38,15 @@ pub trait Lab {
     }
     fn draw(&mut self, f: &mut Frame, area: Rect);
     fn missions(&self) -> Vec<Mission>;
+    /// A click on the lab's plot at world position (x, y), for labs where
+    /// that means something (moving a point). Returns whether it did.
+    fn on_plot_click(&mut self, _x: f64, _y: f64) -> bool {
+        false
+    }
+    /// The lab's controls, so a click can select one directly.
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        None
+    }
 }
 
 pub struct LabInfo {

@@ -1,7 +1,7 @@
 //! The course map: modules on the left, the selected module's lessons and
 //! labs on the right, overall progress along the bottom.
 
-use super::{Action, markdown, theme};
+use super::{Action, hits, markdown, theme};
 use crate::curriculum::Course;
 use crate::labs;
 use crate::progress::Store;
@@ -200,6 +200,7 @@ impl Home {
             .collect();
         let mut state = ListState::default().with_selected(Some(self.module));
         let module_border = if self.focus_entries { theme::dim() } else { theme::accent() };
+        let module_count = module_items.len();
         f.render_stateful_widget(
             List::new(module_items)
                 .block(Block::bordered().title(" Modules ").border_style(module_border))
@@ -207,6 +208,10 @@ impl Home {
             left,
             &mut state,
         );
+        // a click on a module shows it (the digit keys do the same)
+        hits::list_rows(Block::bordered().inner(left), state.offset(), vec![1; module_count], |i| {
+            hits::Click::Keys(vec![KeyEvent::from(KeyCode::Char(char::from(b'1' + i as u8)))])
+        });
 
         // ---- entries of the selected module
         let module = &course.modules[self.module];
@@ -294,6 +299,25 @@ impl Home {
             list_area,
             &mut entry_state,
         );
+        // a click on a lesson, lab or exam opens it
+        let module_index = self.module;
+        let mut opens = Vec::new();
+        for e in &list {
+            opens.push(match e {
+                Entry::Lesson(id) => Some(Action::OpenLesson(id.clone())),
+                Entry::Lab(id) => Some(Action::OpenLab(id.clone())),
+                Entry::Exam => Some(Action::OpenExam(module_index)),
+                Entry::Chapter(_) => None,
+            });
+        }
+        for (i, open) in opens.into_iter().enumerate() {
+            if let Some(action) = open {
+                let row = i.checked_sub(entry_state.offset()).map(|r| list_area.y + r as u16);
+                if let Some(y) = row.filter(|y| *y < list_area.bottom()) {
+                    hits::add(Rect::new(list_area.x, y, list_area.width, 1), hits::Click::Do(action));
+                }
+            }
+        }
 
         // ---- detail line for the highlighted entry
         let detail = match list.get(self.selected[self.module]) {

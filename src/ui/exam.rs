@@ -538,6 +538,10 @@ impl ExamView {
             list_area,
             &mut state,
         );
+        let selected = self.selected;
+        super::hits::list_rows(Block::bordered().inner(list_area), state.offset(), vec![1; n], |i| {
+            super::hits::Click::Keys(super::hits::steps(selected, i))
+        });
 
         // the highlighted question in full, with what was given and the answer
         let width = detail_area.width.saturating_sub(4) as usize;

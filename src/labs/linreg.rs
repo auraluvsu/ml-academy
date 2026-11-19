@@ -161,6 +161,10 @@ impl LinRegLab {
 }
 
 impl Lab for LinRegLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Char(' ') => self.running = !self.running && !self.diverged(),

@@ -194,6 +194,10 @@ impl GraphLab {
 }
 
 impl Lab for GraphLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         if self.params.handle_key(key) == Some("family") {
             let selected = self.params.selected;

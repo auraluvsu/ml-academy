@@ -14,6 +14,11 @@ use std::path::{Path, PathBuf};
 #[serde(default)]
 pub struct Settings {
     pub theme: Theme,
+    /// Use the mouse in the terminal app. Off by default: capturing the
+    /// mouse stops the terminal's own text selection. (The window app always
+    /// takes the mouse.)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub terminal_mouse: bool,
     /// Key remaps: the key pressed → the key it acts as (see `ui::keymap`).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub keys: BTreeMap<String, String>,

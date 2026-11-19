@@ -3,6 +3,7 @@
 pub mod clipboard;
 pub mod exam;
 pub mod finder;
+pub mod hits;
 pub mod home;
 pub mod keymap;
 pub mod lesson;
@@ -20,7 +21,9 @@ pub mod widgets;
 use crate::curriculum::Course;
 use crate::labs::{self, Lab};
 use crate::progress::Store;
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{
+    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -124,8 +127,11 @@ impl App {
         self.toast = Some((text.into(), Instant::now()));
     }
 
-    /// Text pasted into the app (from the terminal or the window's
-    /// clipboard) goes to whatever is being typed into on the current screen.
+    /// Whether the terminal app should capture the mouse.
+    pub fn terminal_mouse(&self) -> bool {
+        self.settings.settings.terminal_mouse
+    }
+
     /// Whether the current screen is taking typed text (an answer, a
     /// search or a note), so plain letters mustn't be remapped.
     fn typing(&self) -> bool {
@@ -138,6 +144,8 @@ impl App {
         }
     }
 
+    /// Text pasted into the app (from the terminal or the window's
+    /// clipboard) goes to whatever is being typed into on the current screen.
     pub fn paste(&mut self, text: &str) {
         self.note_activity();
         match self.stack.last_mut() {
@@ -183,6 +191,12 @@ impl App {
             return;
         }
         let key = self.keymap.apply(key, self.typing());
+        self.press(key);
+    }
+
+    /// Handle a key after any remapping. Clicks press keys this way, so a
+    /// learner's remaps never change what a click does.
+    fn press(&mut self, key: KeyEvent) {
         if let Some(scroll) = self.help.as_mut() {
             // the help scrolls; anything else closes it
             match key.code {
@@ -233,6 +247,64 @@ impl App {
             _ => None,
         }) {
             self.toast(text);
+        }
+    }
+
+    /// A mouse event at a cell of the screen as last drawn. A left click does
+    /// what the clicked region says (see `hits`); the wheel scrolls.
+    pub fn on_mouse(&mut self, event: MouseEvent) {
+        let (column, row) = (event.column, event.row);
+        match event.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                if self.help.is_some() {
+                    self.help = None;
+                    return;
+                }
+                self.note_activity();
+                match hits::at(column, row) {
+                    Some(hits::Click::Keys(keys)) => keys.into_iter().for_each(|k| self.press(k)),
+                    Some(hits::Click::Control { index, keys }) => {
+                        if let Some(Screen::Lab { lab, .. }) = self.stack.last_mut()
+                            && let Some(params) = lab.controls()
+                            && index < params.items.len()
+                        {
+                            params.selected = index;
+                        }
+                        keys.into_iter().for_each(|k| self.press(k));
+                    }
+                    Some(hits::Click::Do(action)) => {
+                        self.apply(action);
+                        self.record_missions();
+                    }
+                    Some(hits::Click::Plot { rect, xr, yr }) => {
+                        if let Some(Screen::Lab { lab, .. }) = self.stack.last_mut() {
+                            let (x, y) = hits::world(rect, xr, yr, column, row);
+                            if lab.on_plot_click(x, y) {
+                                self.record_missions();
+                            }
+                        }
+                    }
+                    None => {}
+                }
+            }
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                let up = event.kind == MouseEventKind::ScrollUp;
+                if let Some(scroll) = self.help.as_mut() {
+                    *scroll = if up { scroll.saturating_sub(3) } else { scroll.saturating_add(3) };
+                    return;
+                }
+                let (key, times) = match self.stack.last() {
+                    Some(Screen::Lesson(_)) => (if up { KeyCode::Up } else { KeyCode::Down }, 3),
+                    Some(Screen::Practice(_)) => (if up { KeyCode::PageUp } else { KeyCode::PageDown }, 1),
+                    Some(Screen::Exam(_)) => (if up { KeyCode::PageUp } else { KeyCode::PageDown }, 1),
+                    Some(Screen::Lab { .. }) => return,
+                    _ => (if up { KeyCode::Up } else { KeyCode::Down }, 1),
+                };
+                for _ in 0..times {
+                    self.press(KeyEvent::from(key));
+                }
+            }
+            _ => {}
         }
     }
 
@@ -384,6 +456,7 @@ impl App {
     }
 
     pub fn draw(&mut self, f: &mut Frame) {
+        hits::begin_frame();
         vector::begin_frame();
         self.draw_screen(f);
         // light and high-contrast themes get exact colours in a terminal too
@@ -538,6 +611,9 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 - Progress is saved automatically to `~/.local/share/ml-academy/progress.json`, and settings to `settings.json` beside it.
 - Paste into an answer with your terminal's paste (Ctrl+Shift+V or Cmd+V), or Ctrl+V in the window app.
 
+## Mouse
+In the window app, click a module, lesson, lab, exam or search result to open it, click a lab's controls to choose them and their ◂ ▸ to change them, and use the wheel to scroll. In the k-NN, gradient descent and tangent labs, clicking the plot moves the point. In a terminal, switch the mouse on in the settings (`o`); hold Shift to select text while it's on.
+
 ## Typing maths
 Use `^` for powers (`x^2`), `sqrt(2)`, `pi`, `e`, and `*` or nothing for multiplication (`3x`). Vectors are comma-separated, `(3, -1)`; matrices go row by row with `;` between rows, `1, 2; 3, 4`. Sets go in braces, `{2, 3}`, and intervals in brackets, `[0, 1)` (type `inf` for ∞).";
 
@@ -545,7 +621,17 @@ Use `^` for powers (`x^2`), `sqrt(2)`, `pi`, `e`, and `*` or nothing for multipl
 pub fn run(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<()> {
     let mut dirty = true;
     let mut last_tick = Instant::now();
+    let mut mouse = false;
     while !app.quit {
+        // the mouse is opt-in in a terminal (it takes over text selection)
+        if app.terminal_mouse() != mouse {
+            mouse = app.terminal_mouse();
+            if mouse {
+                ratatui::crossterm::execute!(std::io::stdout(), event::EnableMouseCapture)?;
+            } else {
+                ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture)?;
+            }
+        }
         if dirty {
             terminal.draw(|f| app.draw(f))?;
             dirty = false;
@@ -562,6 +648,12 @@ pub fn run(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<()>
                     dirty = true;
                 }
                 Event::Resize(_, _) => dirty = true,
+                Event::Mouse(m)
+                    if matches!(m.kind, MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown) =>
+                {
+                    app.on_mouse(m);
+                    dirty = true;
+                }
                 _ => {}
             }
         }
@@ -569,6 +661,9 @@ pub fn run(terminal: &mut DefaultTerminal, app: &mut App) -> std::io::Result<()>
             last_tick = Instant::now();
             dirty |= app.tick();
         }
+    }
+    if mouse {
+        ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture)?;
     }
     Ok(())
 }
@@ -853,6 +948,59 @@ mod tests {
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
     }
 
+    /// Render, find `text` on screen, and left-click on its first character.
+    fn click_on(app: &mut App, text: &str) {
+        let s = screen(app, 120, 36);
+        let (row, line) = s.lines().enumerate().find(|(_, l)| l.contains(text)).unwrap_or_else(|| panic!("no {text:?} in\n{s}"));
+        let column = line[..line.find(text).unwrap()].chars().count();
+        click_at(app, column as u16, row as u16);
+    }
+
+    fn click_at(app: &mut App, column: u16, row: u16) {
+        app.on_mouse(MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column, row, modifiers: KeyModifiers::NONE });
+    }
+
+    fn wheel(app: &mut App, down: bool) {
+        let kind = if down { MouseEventKind::ScrollDown } else { MouseEventKind::ScrollUp };
+        app.on_mouse(MouseEvent { kind, column: 10, row: 10, modifiers: KeyModifiers::NONE });
+    }
+
+    #[test]
+    fn clicks_open_modules_lessons_labs_and_search_results() {
+        let mut app = app("mouse-map");
+        click_on(&mut app, "Linear Algebra from Scratch");
+        assert!(screen(&mut app, 120, 36).contains("Module 3 ·"), "a click shows the module");
+        let lesson = app.course.modules[2].chapters[0].lessons[0].clone();
+        click_on(&mut app, &lesson.title);
+        assert!(matches!(app.stack.last(), Some(Screen::Lesson(_))), "a click opens the lesson");
+        assert_eq!(app.store.data.last_lesson.as_deref(), Some(lesson.id.as_str()));
+
+        // the wheel scrolls the lesson
+        let top = screen(&mut app, 120, 36);
+        wheel(&mut app, true);
+        assert_ne!(screen(&mut app, 120, 36), top);
+        wheel(&mut app, false);
+        assert_eq!(screen(&mut app, 120, 36), top);
+
+        // a search result
+        app.stack.clear();
+        app.apply(Action::OpenSearch);
+        type_text(&mut app, "eigen");
+        let s = screen(&mut app, 120, 36);
+        let hit =
+            app.course.lessons().find(|l| s.contains(&l.title) && l.title.to_lowercase().contains("eigen")).unwrap().clone();
+        click_on(&mut app, &hit.title);
+        assert!(matches!(app.stack.last(), Some(Screen::Lesson(_))));
+        assert_eq!(app.store.data.last_lesson.as_deref(), Some(hit.id.as_str()));
+
+        // a lab from the module list
+        app.stack.clear();
+        click_on(&mut app, "Capstone");
+        click_on(&mut app, "Lab · Capstone 2 · Logistic Classifier");
+        assert!(matches!(app.stack.last(), Some(Screen::Lab { id: "logreg", .. })));
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
     fn with_keys(app: &mut App, keys: &[(&str, &str)]) {
         app.settings.settings.keys = keys.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
         app.settings.save().unwrap();
@@ -877,6 +1025,47 @@ mod tests {
     }
 
     #[test]
+    fn lab_controls_and_plots_take_clicks() {
+        let mut app = app("mouse-lab");
+        app.apply(Action::OpenLab("knn".into()));
+        // select the third control, then nudge it with its ▸
+        click_on(&mut app, "query point y");
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("▸ query point y"), "{s}");
+        click_on(&mut app, " ▸\u{2502}"); // the arrow at the end of the selected row
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("◂ 0.75 ▸"), "one step up from 0.50: {s}");
+
+        // a click on the plot moves the query point there
+        click_at(&mut app, 4, 30);
+        let s = screen(&mut app, 120, 36);
+        let line = s.lines().find(|l| l.contains("Query (")).unwrap();
+        assert!(!line.contains("Query (0.5"), "{line}");
+
+        // backprop shows no control as selected while the arrows step the
+        // network; a click on a control still selects and nudges it
+        app.stack.clear();
+        app.apply(Action::OpenLab("backprop".into()));
+        let before = screen(&mut app, 120, 36);
+        let row = before.lines().position(|l| l.contains("learning rate")).expect("backprop has a learning rate");
+        let line = before.lines().nth(row).unwrap();
+        let arrow_col = line.chars().count() as u16 - 3; // the ▸ before the border
+        click_at(&mut app, arrow_col, row as u16);
+        let after = screen(&mut app, 120, 36);
+        assert!(after.contains("▸ learning rate"), "{after}");
+        assert_ne!(before.lines().nth(row), after.lines().nth(row), "and changed it");
+
+        // descent: a click on the curve's plot restarts from that x
+        app.stack.clear();
+        app.apply(Action::OpenLab("descent".into()));
+        click_at(&mut app, 60, 5);
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("step            0"), "{s}");
+        assert!(!s.contains("start x                -2.50"), "{s}");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
     fn a_remap_can_stand_in_for_a_hidden_function_key() {
         let mut app = app("remap-f1");
         with_keys(&mut app, &[("ctrl+h", "f1")]);
@@ -886,6 +1075,23 @@ mod tests {
         let s = screen(&mut app, 120, 40);
         assert!(s.contains("Keys — practice"), "{s}");
         assert!(s.contains("Ctrl+h acts as F1"), "the help lists your remaps: {s}");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn help_closes_on_a_click_and_settings_change_on_one() {
+        let mut app = app("mouse-settings");
+        app.on_key(key(KeyCode::Char('?')));
+        click_at(&mut app, 1, 1);
+        assert!(app.help.is_none());
+        app.apply(Action::OpenSettings);
+        assert!(!app.terminal_mouse());
+        click_on(&mut app, "Mouse");
+        assert!(app.terminal_mouse(), "a click toggles it");
+        assert!(crate::settings::SettingsFile::load(app.settings.path.clone()).settings.terminal_mouse, "and saves it");
+        click_on(&mut app, "◂ Dark ▸");
+        assert_eq!(theme::theme(), theme::Theme::Light);
+        theme::set_theme(theme::Theme::Dark);
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
     }
 

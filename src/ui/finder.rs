@@ -207,6 +207,9 @@ impl FinderView {
             };
             f.render_widget(Paragraph::new(Span::styled(hint, theme::dim())).block(block), list);
         } else {
+            let inner = block.inner(list);
+            let heights: Vec<usize> = rows.iter().map(|r| r.lines.len()).collect();
+            let lessons: Vec<String> = rows.iter().map(|r| r.lesson.clone()).collect();
             let items: Vec<ListItem> = rows.into_iter().map(|r| ListItem::new(r.lines)).collect();
             let mut state = ListState::default().with_selected(Some(self.selected));
             f.render_stateful_widget(
@@ -214,6 +217,9 @@ impl FinderView {
                 list,
                 &mut state,
             );
+            super::hits::list_rows(inner, state.offset(), heights, |i| {
+                super::hits::Click::Do(Action::OpenLesson(lessons[i].clone()))
+            });
         }
         f.render_widget(
             Paragraph::new(Span::styled(" type to filter · ↑↓ choose · Enter open the lesson · Esc back", theme::dim())),

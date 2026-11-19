@@ -64,6 +64,10 @@ impl KnnLab {
 }
 
 impl Lab for KnnLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         if key.code == KeyCode::Char('n') {
             self.seed = self.seed.wrapping_mul(31).wrapping_add(17);
@@ -129,6 +133,8 @@ impl Lab for KnnLab {
         }
         points.push(Point { x: q[0], y: q[1], symbol: '✚', color: Color::White });
         widgets::region_plot(f.buffer_mut(), inner, XR, YR, &field, &points);
+        // click anywhere on the plot to move the query point there
+        crate::ui::hits::add(inner, crate::ui::hits::Click::Plot { rect: inner, xr: XR, yr: YR });
 
         let mut info: Vec<Line> = vec![
             note(format!("Query ({}, {}): its {k} nearest vote", q[0], q[1])),
@@ -148,6 +154,12 @@ impl Lab for KnnLab {
         let row: String = [1, 3, 5, 9, 15, 25].iter().map(|k| format!("k={k}: {:.0}%  ", 100.0 * self.val_acc(*k))).collect();
         info.push(Line::from(row));
         widgets::side_panel(f, side, &self.params, info, &self.missions());
+    }
+
+    fn on_plot_click(&mut self, x: f64, y: f64) -> bool {
+        let moved = self.params.set_snapped("qx", x) | self.params.set_snapped("qy", y);
+        self.check();
+        moved
     }
 
     fn missions(&self) -> Vec<Mission> {

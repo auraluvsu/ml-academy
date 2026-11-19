@@ -106,6 +106,10 @@ impl DescentLab {
 }
 
 impl Lab for DescentLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Char(' ') => self.running = !self.running && !self.diverged(),
@@ -156,6 +160,9 @@ impl Lab for DescentLab {
             }
         });
         frame.render_widget(c, top);
+        // click on the curve's plot to start from that x
+        let plot = ratatui::widgets::Block::bordered().inner(top);
+        crate::ui::hits::add(plot, crate::ui::hits::Click::Plot { rect: plot, xr, yr });
         widgets::line_chart(
             frame,
             bottom,
@@ -187,6 +194,13 @@ impl Lab for DescentLab {
             kv("gradient sign", if g > 0.0 { "positive → move left" } else { "negative → move right" }),
         ];
         widgets::side_panel(frame, side, &self.params, info, &self.missions());
+    }
+
+    fn on_plot_click(&mut self, x: f64, _y: f64) -> bool {
+        // start again from the clicked x
+        let moved = self.params.set_snapped("start", x);
+        self.reset();
+        moved
     }
 
     fn missions(&self) -> Vec<Mission> {

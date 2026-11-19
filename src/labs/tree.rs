@@ -75,6 +75,10 @@ impl TreeLab {
 }
 
 impl Lab for TreeLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         if key.code == KeyCode::Char('n') {
             self.seed = self.seed.wrapping_mul(29).wrapping_add(11);

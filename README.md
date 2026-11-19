@@ -101,6 +101,11 @@ no installer and no console window. It draws the same character grid as the
 terminal version with an embedded font, so the layout and controls are
 identical. Progress is saved to `%APPDATA%\ml-academy\progress.json`.
 
+The mouse works too: click modules, lessons, labs, exams and search results to
+open them, click a lab's controls and their ◂ ▸ arrows, scroll with the wheel,
+and click a plot to move its point (k-NN, gradient descent, tangent). The
+terminal app can use the mouse as well: switch it on in the settings (`o`).
+
 Extra keys in the window: `Ctrl` `+` / `Ctrl` `-` / `Ctrl` `0` zoom, `F11`
 full screen, `Ctrl` `V` paste. Lab plots — curves, loss charts, scatter points and decision
 regions — are drawn at full pixel resolution with smooth, anti-aliased lines and

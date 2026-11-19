@@ -14,9 +14,10 @@ use ratatui::widgets::{Block, Padding, Paragraph, Wrap};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Row {
     Theme,
+    TerminalMouse,
 }
 
-const ROWS: [Row; 1] = [Row::Theme];
+const ROWS: [Row; 2] = [Row::Theme, Row::TerminalMouse];
 
 pub struct SettingsView {
     selected: usize,
@@ -60,6 +61,7 @@ impl SettingsView {
             _ => return (Action::None, None),
         };
         match ROWS[self.selected] {
+            Row::TerminalMouse => file.settings.terminal_mouse = !file.settings.terminal_mouse,
             Row::Theme => {
                 file.settings.theme = cycle(&theme::Theme::ALL, file.settings.theme, forward);
                 theme::set_theme(file.settings.theme);
@@ -89,8 +91,20 @@ impl SettingsView {
         for (i, row) in ROWS.iter().enumerate() {
             let (name, value, about) = match row {
                 Row::Theme => ("Theme", file.settings.theme.name(), file.settings.theme.describe()),
+                Row::TerminalMouse => (
+                    "Mouse",
+                    if file.settings.terminal_mouse { "On" } else { "Off" },
+                    "In the terminal app: click to open and choose, scroll with the wheel. While it's on, hold Shift to select text the usual way. The window app always uses the mouse.",
+                ),
             };
             let chosen = i == self.selected;
+            // inside the border and padding; a click changes the setting
+            let y = list.y + 2 + lines.len() as u16;
+            if y < list.bottom().saturating_sub(2) {
+                let mut keys = super::hits::steps(self.selected, i);
+                keys.push(KeyEvent::from(KeyCode::Right));
+                super::hits::add(Rect::new(list.x + 2, y, list.width.saturating_sub(4), 1), super::hits::Click::Keys(keys));
+            }
             let marker = if chosen { "▸ " } else { "  " };
             let value_style = if chosen { theme::selected() } else { theme::bold() };
             lines.push(Line::from(vec![
