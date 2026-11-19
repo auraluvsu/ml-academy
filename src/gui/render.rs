@@ -651,6 +651,12 @@ mod tests {
         check(&crate::ui::theme::CLASS_MARKERS.iter().chain(&crate::ui::theme::CLASS_MARKERS_HOLLOW).collect::<String>());
         let mut app = crate::ui::testkit::app("gui-coverage");
         check(&crate::ui::testkit::screen(&mut app, 120, 36));
+        check("⏱"); // the exam clock, only shown with the time limit on
+        // every screen kept as a snapshot (exams, settings, search, ...)
+        let snapshots = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("snapshots");
+        for entry in std::fs::read_dir(snapshots).unwrap() {
+            check(&std::fs::read_to_string(entry.unwrap().path()).unwrap());
+        }
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
         assert!(missing.is_empty(), "characters with no glyph: {missing:?}");
     }

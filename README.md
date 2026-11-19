@@ -19,6 +19,9 @@ executable. There are two front-ends over the same course:
   lists 63 key terms with one-line definitions and links to their lessons
 - **Bookmarks and notes**: in a lesson, `m` bookmarks it and `e` keeps a note
   on it; `m` on the course map lists your bookmarks
+- **End-of-module exams**: twelve mixed questions from every lesson in a
+  module, with no hints, one try each and an optional time limit; scoring 80 %
+  earns the module a ★ on the course map
 - **Statistics**: `s` on the course map shows your streak, time spent,
   problems solved per day, accuracy by module and the lessons to revisit
 - **Three capstone models in pure Rust**: a linear regressor, a logistic
@@ -148,7 +151,7 @@ src/curriculum/     course structure and the chapter-file parser
 src/engine/         expression parser, answer validators, linear algebra, statistics, calculus, RNG
 src/ml/             linear regression, logistic regression, MLP + backprop, optimizers, k-NN, k-means, decision tree, datasets
 src/labs/           the 13 interactive sandboxes
-src/ui/             screens shared by both front-ends: course map, lesson reader, practice, widgets
+src/ui/             screens shared by both front-ends: course map, lesson reader, practice, exams, widgets
 src/gui/            the window front-end: colour scheme, pixel renderer, key mapping, event loop
 assets/fonts/       Adwaita Mono (SIL Open Font License), embedded in the window front-end
 assets/windows/     icon and version resources for the .exe

@@ -20,8 +20,8 @@
 │                                          ││─ 1.4  Probability, averages and reading data                             │
 │                                          ││  ○ 1.4.1 Basic probability                                         0/7   │
 │                                          ││  ○ 1.4.2 Averages, range and data distributions                    0/7   │
-│                                          ││                                                                          │
-│                                          ││                                                                          │
+│                                          ││─ Exam                                                                    │
+│                                          ││  ◆ Module 1 exam                                             not taken   │
 │                                          ││                                                                          │
 │                                          ││                                                                          │
 │                                          ││                                                                          │

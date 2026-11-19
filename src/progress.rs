@@ -97,6 +97,38 @@ pub struct LabProgress {
     pub missions: BTreeSet<String>,
 }
 
+/// End-of-module exam results for one module.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ExamProgress {
+    /// Exams finished.
+    pub attempts: u32,
+    /// Best score, as a whole percentage.
+    pub best: u32,
+    /// When the exam was first passed (seconds since 1970), or 0.
+    pub passed_at: u64,
+    pub last_at: u64,
+}
+
+impl ExamProgress {
+    pub fn passed(&self) -> bool {
+        self.passed_at != 0
+    }
+
+    fn merge(&mut self, other: &ExamProgress) {
+        self.attempts = self.attempts.max(other.attempts);
+        self.best = self.best.max(other.best);
+        // the earliest pass is the one that counts
+        if other.passed_at != 0 && (self.passed_at == 0 || other.passed_at < self.passed_at) {
+            self.passed_at = other.passed_at;
+        }
+        self.last_at = self.last_at.max(other.last_at);
+    }
+}
+
+/// The score, as a percentage, that passes an end-of-module exam.
+pub const EXAM_PASS_MARK: u32 = 80;
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Progress {
@@ -106,6 +138,8 @@ pub struct Progress {
     pub last_lesson: Option<String>,
     /// Activity per day (UTC), keyed `YYYY-MM-DD`, for the statistics screen.
     pub days: BTreeMap<String, DayActivity>,
+    /// End-of-module exams, keyed by module number ("1", "2", ...).
+    pub exams: BTreeMap<String, ExamProgress>,
     pub started_at: u64,
     pub updated_at: u64,
 }
@@ -213,6 +247,9 @@ impl Progress {
         }
         for (day, theirs) in &other.days {
             self.days.entry(day.clone()).or_default().merge(theirs);
+        }
+        for (module, theirs) in &other.exams {
+            self.exams.entry(module.clone()).or_default().merge(theirs);
         }
         if self.last_lesson.is_none() {
             self.last_lesson = other.last_lesson.clone();
@@ -583,6 +620,30 @@ impl Store {
         self.save();
     }
 
+    /// Record a finished end-of-module exam. Returns true if this is the
+    /// first time the module's exam has been passed.
+    pub fn record_exam(&mut self, module: usize, percent: u32) -> bool {
+        let at = now();
+        let entry = self.data.exams.entry(module.to_string()).or_default();
+        entry.attempts += 1;
+        entry.best = entry.best.max(percent.min(100));
+        entry.last_at = at;
+        let first_pass = percent >= EXAM_PASS_MARK && !entry.passed();
+        if first_pass {
+            entry.passed_at = at;
+        }
+        self.save();
+        first_pass
+    }
+
+    pub fn exam(&self, module: usize) -> Option<&ExamProgress> {
+        self.data.exams.get(&module.to_string())
+    }
+
+    pub fn exam_passed(&self, module: usize) -> bool {
+        self.exam(module).is_some_and(ExamProgress::passed)
+    }
+
     pub fn visit_lab(&mut self, id: &str) {
         self.data.labs.entry(id.to_string()).or_default().visits += 1;
         self.save();
@@ -944,6 +1005,32 @@ mod tests {
         assert_eq!((a.read, a.attempts, a.best_score, a.last_attempt_at), (true, 3, 4, 9));
         assert_eq!(ours.started_at, 100);
         assert_eq!(ours.last_lesson.as_deref(), Some("ours"));
+    }
+
+    #[test]
+    fn exams_record_the_best_score_and_the_first_pass() {
+        let path = temp_path("exams");
+        let mut s = Store::load(path.clone());
+        assert!(!s.exam_passed(1) && s.exam(1).is_none());
+        assert!(!s.record_exam(1, 60), "60 % doesn't pass");
+        assert!(s.record_exam(1, 85), "85 % passes for the first time");
+        let first = s.exam(1).unwrap().passed_at;
+        assert!(!s.record_exam(1, 100), "passing again isn't news");
+        assert!(!s.record_exam(1, 40));
+        let e = *Store::load(path.clone()).exam(1).unwrap();
+        assert_eq!((e.attempts, e.best, e.passed_at), (4, 100, first));
+        assert!(!s.exam_passed(2));
+
+        // merging keeps the best score and the earliest pass
+        let mut ours = Progress::default();
+        ours.exams.insert("1".into(), ExamProgress { attempts: 2, best: 70, passed_at: 0, last_at: 5 });
+        let mut theirs = Progress::default();
+        theirs.exams.insert("1".into(), ExamProgress { attempts: 1, best: 90, passed_at: 3, last_at: 3 });
+        theirs.exams.insert("2".into(), ExamProgress { attempts: 1, best: 85, passed_at: 4, last_at: 4 });
+        ours.merge(&theirs);
+        assert_eq!(ours.exams["1"], ExamProgress { attempts: 2, best: 90, passed_at: 3, last_at: 5 });
+        assert!(ours.exams["2"].passed());
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
     #[test]
