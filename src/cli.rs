@@ -146,7 +146,9 @@ fn show_progress(out: &mut dyn Write) -> std::io::Result<()> {
             problems
         )?;
     }
-    writeln!(out, "  Lab missions completed: {}/{}", store.missions_done(), labs::total_missions())
+    writeln!(out, "  Lab missions completed: {}/{}", store.missions_done(), labs::total_missions())?;
+    let due = store.due_reviews(&course, progress::day_number()).len();
+    writeln!(out, "  Review queue: {} problem(s), {due} due today", store.data.reviews.len())
 }
 
 fn reset(out: &mut dyn Write) -> std::io::Result<()> {

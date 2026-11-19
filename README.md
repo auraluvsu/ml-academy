@@ -19,6 +19,10 @@ executable. There are two front-ends over the same course:
   lists 76 key terms with one-line definitions and links to their lessons
 - **Bookmarks and notes**: in a lesson, `m` bookmarks it and `e` keeps a note
   on it; `m` on the course map lists your bookmarks
+- **Spaced repetition**: every problem you practise joins a review queue.
+  Ones you got wrong, needed a hint for or skipped come back the next day;
+  ones you solve cleanly come back after 3, 7, 16 and then 35 days. The
+  course map shows what's due and `r` starts a review
 - **End-of-module exams**: twelve mixed questions from every lesson in a
   module, with no hints, one try each and an optional time limit; scoring 80 %
   earns the module a ★ on the course map
@@ -26,6 +30,9 @@ executable. There are two front-ends over the same course:
   problems solved per day, accuracy by module and the lessons to revisit
 - **Themes**: `o` on the course map opens the settings, where you can switch
   between dark, light and high-contrast colours in both apps
+- **Your own keys**: any key can act as another (say `Alt+S` for `F2` on a
+  laptop that hides F-keys behind Fn, or vim-style keys), set in
+  `settings.json`; `?` or `F1` lists every shortcut for the screen you're on
 - **Three capstone models in pure Rust**: a linear regressor, a logistic
   classifier and a multi-layer perceptron with hand-written backpropagation
 
@@ -65,7 +72,23 @@ Progress is saved to `~/.local/share/ml-academy/progress.json`
 theme to `settings.json` beside it. In the dark theme the terminal app uses
 your terminal's own colours; the light and high-contrast themes set every
 colour themselves, so they look the same in any terminal (best with 24-bit
-colour). Each save merges in
+colour).
+
+Key remaps go in the same file, each mapping the key you press to the key it
+should act as:
+
+```json
+{
+  "theme": "dark",
+  "keys": { "alt+s": "f2", "ctrl+d": "pgdn" }
+}
+```
+
+Keys are written like `f2`, `ctrl+d`, `alt+shift+left`, `pgdn`, `space`,
+`enter` or a single character. The original key keeps working, and a remapped
+plain letter still types normally in answers, searches and notes. Press `r` on
+the settings screen to load changes; entries that can't be read are listed
+there and ignored. Each save merges in
 whatever is already on disk, so the terminal and window apps can be open at
 the same time without losing each other's progress. Resetting, or finding the
 file unreadable, first copies it to `progress.json.<unix-time>.bak` beside it;
@@ -78,12 +101,45 @@ no installer and no console window. It draws the same character grid as the
 terminal version with an embedded font, so the layout and controls are
 identical. Progress is saved to `%APPDATA%\ml-academy\progress.json`.
 
+The mouse works too: click modules, lessons, labs, exams and search results to
+open them, click a lab's controls and their ◂ ▸ arrows, scroll with the wheel,
+and click a plot to move its point (k-NN, gradient descent, tangent). The
+terminal app can use the mouse as well: switch it on in the settings (`o`).
+
 Extra keys in the window: `Ctrl` `+` / `Ctrl` `-` / `Ctrl` `0` zoom, `F11`
-full screen, `Ctrl` `V` paste. The zoom, window size and position, and whether it was maximised or
+full screen, `Ctrl` `V` paste. Lab plots — curves, loss charts, scatter points and decision
+regions — are drawn at full pixel resolution with smooth, anti-aliased lines and
+shading, where the terminal uses Braille dots and half blocks. The zoom, window size and position, and whether it was maximised or
 full screen, are remembered in `window.json` next to `progress.json`.
 
 Download it from the repository's *Releases* page; every merge to `master`
 publishes a new one.
+
+The executable isn't code-signed yet, so the first time you run it Windows
+may show **"Windows protected your PC"**. Click **More info**, check that the
+file is the one you downloaded (compare it with `SHA256SUMS` from the same
+release: `Get-FileHash ml-academy-*.exe` in PowerShell), then click **Run
+anyway**.
+
+### Signing releases
+
+The **Release** workflow signs the exe with `scripts/sign-windows.sh`
+(Authenticode via `osslsigncode`, SHA-256, timestamped) whenever two
+repository secrets exist, and publishes it unsigned otherwise:
+
+- `WINDOWS_CERT_PFX`: the code-signing certificate and key as a `.pfx`,
+  base64-encoded (`base64 -w0 cert.pfx`)
+- `WINDOWS_CERT_PASSWORD`: its password
+
+Pull requests check the script with a throwaway self-signed certificate.
+
+A `.pfx` only works with a certificate whose key can be exported. Since June
+2023, publicly trusted code-signing certificates (OV as well as EV) must keep
+their key in a hardware token or a cloud HSM, so a newly bought one can't be
+used this way. In that case, sign with Azure Trusted Signing or the CA's
+cloud-signing service instead: replace the step that calls the script with the
+service's own signing command (for example `jsign`, which runs on Linux and
+supports Azure Trusted Signing and most cloud key stores).
 
 ### On macOS and Linux
 
@@ -159,13 +215,15 @@ src/engine/         expression parser, answer validators, linear algebra, statis
 src/ml/             linear regression, logistic regression, MLP + backprop, optimizers, k-NN, k-means, decision tree, datasets
 src/labs/           the 13 interactive sandboxes
 src/ui/             screens shared by both front-ends: course map, lesson reader, practice, exams, settings, widgets
+src/ui/vector.rs    plots recorded as shapes, which the window app paints at full resolution
+src/ui/keymap.rs    key remaps from settings.json; src/ui/shortcuts.rs: every shortcut, for the help
 src/ui/theme.rs     colour schemes (dark, light, high contrast for each front-end) and data colours
 src/gui/            the window front-end: colour scheme, pixel renderer, key mapping, event loop
 assets/fonts/       Adwaita Mono (SIL Open Font License), embedded in the window front-end
 assets/windows/     icon and version resources for the .exe
 assets/icons/       the app icon as PNG; assets/linux/ (desktop entry, installer), assets/macos/ (Info.plist)
                     (packaged by scripts/package-linux-gui.sh and scripts/package-macos.sh)
-scripts/            build-windows.sh, release-notes.sh
+scripts/            build-windows.sh, sign-windows.sh, release-notes.sh
 tests/              robustness.rs: random and mutated input for every answer checker
 fuzz/               cargo-fuzz targets for the same (nightly only; see fuzz/README.md)
 .github/workflows/  build.yml: test, then build both binaries on every push to master

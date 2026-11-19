@@ -6,6 +6,7 @@
 //! shading has no seams and Braille plots form continuous curves.
 
 use super::palette::{self, Layer, Rgb};
+use crate::ui::vector::{Mark, Plot};
 use fontdue::{Font, FontSettings};
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
@@ -140,7 +141,9 @@ pub fn grid_size(fonts: &Fonts, width: usize, height: usize, pad: usize) -> (u16
 }
 
 /// Paint the whole buffer with the grid's top-left corner at `offset`.
-pub fn paint(buf: &Buffer, fonts: &mut Fonts, frame: &mut Frame, offset: (usize, usize)) {
+/// `plots` are the screen's plots at full resolution (see `ui::vector`):
+/// they replace the Braille and half-block characters drawn for them.
+pub fn paint(buf: &Buffer, fonts: &mut Fonts, frame: &mut Frame, offset: (usize, usize), plots: &[Plot]) {
     let page = palette::background();
     frame.pixels.fill(palette::pack(page));
     let (cw, ch) = (fonts.cell_w as i32, fonts.cell_h as i32);
@@ -159,26 +162,78 @@ pub fn paint(buf: &Buffer, fonts: &mut Fonts, frame: &mut Frame, offset: (usize,
         (fg, bg)
     };
 
+    // Which cells the plots take over: Braille under lines and dots, and
+    // the half blocks (and their backgrounds) under shaded fields.
+    let cells = area.width as usize * area.height as usize;
+    let (mut under_lines, mut under_field) = (vec![false; cells], vec![false; cells]);
+    for plot in plots {
+        let r = plot.rect().intersection(area);
+        let flags = if matches!(plot, Plot::Field { .. }) { &mut under_field } else { &mut under_lines };
+        for y in r.y..r.bottom() {
+            for x in r.x..r.right() {
+                flags[(y - area.y) as usize * area.width as usize + (x - area.x) as usize] = true;
+            }
+        }
+    }
+    let at = |x: u16, y: u16| y as usize * area.width as usize + x as usize;
+
     // Pass 1: backgrounds, so a glyph that overhangs its cell is not erased
     // by its neighbour's background.
     for y in 0..area.height {
         for x in 0..area.width {
             let (_, bg) = colours(x, y);
-            if bg != page {
+            if bg != page && !under_field[at(x, y)] {
                 let (px, py) = origin(x, y);
                 frame.fill_rect(px, py, cw, ch, bg);
             }
         }
     }
 
-    // Pass 2: characters and underlines.
+    // The plots, under any text and markers drawn on them.
     let stroke = stroke_width(fonts.px);
+    for plot in plots {
+        let r = plot.rect().intersection(area);
+        let (x0, y0) = origin(r.x - area.x, r.y - area.y);
+        let clip = (x0, y0, r.width as i32 * cw, r.height as i32 * ch);
+        // cell coordinates to pixels
+        let px = |(x, y): (f32, f32)| {
+            (offset.0 as f32 + (x - area.x as f32) * cw as f32, offset.1 as f32 + (y - area.y as f32) * ch as f32)
+        };
+        match plot {
+            Plot::Field { rect, cols, rows, samples } => {
+                let (fx, fy) = px((rect.x as f32, rect.y as f32));
+                let (sx, sy) = (*cols as f32 / (rect.width as f32 * cw as f32), *rows as f32 / (rect.height as f32 * ch as f32));
+                paint_field(frame, clip, (fx, fy), (sx, sy), (*cols, *rows), samples);
+            }
+            Plot::Lines { marks, .. } => {
+                let half = (fonts.px / 16.0).max(0.7);
+                let radius = (cw as f32 * 0.22).max(1.5);
+                for mark in marks {
+                    match *mark {
+                        Mark::Line { from, to, color } => {
+                            segment(frame, clip, px(from), px(to), half, palette::resolve(color, Layer::Foreground))
+                        }
+                        Mark::Dot { at, color } => {
+                            let (cx, cy) = px(at);
+                            let colour = palette::resolve(color, Layer::Foreground);
+                            dot_clipped(frame, clip, cx, cy, radius, colour);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Pass 2: characters and underlines.
     for y in 0..area.height {
         for x in 0..area.width {
             let cell = &buf[(area.x + x, area.y + y)];
             let (fg, _) = colours(x, y);
             let (px, py) = origin(x, y);
-            if let Some(c) = cell.symbol().chars().next().filter(|c| *c != ' ') {
+            let replaced = |c: char| {
+                (under_lines[at(x, y)] && ('\u{2800}'..='\u{28ff}').contains(&c)) || (under_field[at(x, y)] && c == '▀')
+            };
+            if let Some(c) = cell.symbol().chars().next().filter(|c| *c != ' ' && !replaced(*c)) {
                 let bold = cell.modifier.contains(Modifier::BOLD);
                 if !draw_geometric(frame, c, px, py, cw, ch, stroke, fg) {
                     draw_glyph(frame, fonts, c, bold, px, py, fg);
@@ -382,6 +437,62 @@ fn line(frame: &mut Frame, clip: (i32, i32, i32, i32), a: (f32, f32), b: (f32, f
     }
 }
 
+/// A field sampled on a `cols` × `rows` grid, painted with bilinear
+/// interpolation between the samples. `origin` is the field's top-left
+/// corner in pixels and `scale` the samples per pixel.
+fn paint_field(
+    frame: &mut Frame,
+    clip: (i32, i32, i32, i32),
+    origin: (f32, f32),
+    scale: (f32, f32),
+    (cols, rows): (usize, usize),
+    samples: &[Rgb],
+) {
+    if cols == 0 || rows == 0 || samples.len() < cols * rows {
+        return;
+    }
+    let sample = |c: usize, r: usize| samples[r.min(rows - 1) * cols + c.min(cols - 1)];
+    let lerp = |a: Rgb, b: Rgb, t: f32| {
+        let ch = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+        (ch(a.0, b.0), ch(a.1, b.1), ch(a.2, b.2))
+    };
+    let y_end = (clip.1 + clip.3).min(frame.height as i32);
+    let x_end = (clip.0 + clip.2).min(frame.width as i32);
+    for py in clip.1.max(0)..y_end {
+        let v = ((py as f32 + 0.5 - origin.1) * scale.1 - 0.5).max(0.0);
+        let (r0, tv) = (v.floor() as usize, v.fract());
+        for px in clip.0.max(0)..x_end {
+            let u = ((px as f32 + 0.5 - origin.0) * scale.0 - 0.5).max(0.0);
+            let (c0, tu) = (u.floor() as usize, u.fract());
+            let top = lerp(sample(c0, r0), sample(c0 + 1, r0), tu);
+            let bottom = lerp(sample(c0, r0 + 1), sample(c0 + 1, r0 + 1), tu);
+            frame.pixels[py as usize * frame.width + px as usize] = palette::pack(lerp(top, bottom, tv));
+        }
+    }
+}
+
+/// An anti-aliased line segment of any length, clipped to a rectangle. Only
+/// the pixels near the segment are visited.
+fn segment(frame: &mut Frame, clip: (i32, i32, i32, i32), a: (f32, f32), b: (f32, f32), half_width: f32, fg: Rgb) {
+    let reach = half_width + 1.0;
+    let x0 = (a.0.min(b.0) - reach).floor().max(clip.0 as f32) as i32;
+    let x1 = (a.0.max(b.0) + reach).ceil().min((clip.0 + clip.2) as f32) as i32;
+    let y0 = (a.1.min(b.1) - reach).floor().max(clip.1 as f32) as i32;
+    let y1 = (a.1.max(b.1) + reach).ceil().min((clip.1 + clip.3) as f32) as i32;
+    if x0 >= x1 || y0 >= y1 || ![a.0, a.1, b.0, b.1].iter().all(|v| v.is_finite()) {
+        return;
+    }
+    line(frame, (x0, y0, x1 - x0, y1 - y0), a, b, half_width, fg);
+}
+
+/// A dot, clipped to a rectangle.
+fn dot_clipped(frame: &mut Frame, clip: (i32, i32, i32, i32), cx: f32, cy: f32, radius: f32, fg: Rgb) {
+    let inside = |v: f32, lo: i32, len: i32| v >= lo as f32 && v <= (lo + len) as f32;
+    if inside(cx, clip.0, clip.2) && inside(cy, clip.1, clip.3) {
+        dot(frame, cx, cy, radius, fg);
+    }
+}
+
 /// An anti-aliased filled circle.
 fn dot(frame: &mut Frame, cx: f32, cy: f32, radius: f32, fg: Rgb) {
     let r = radius.max(0.6);
@@ -395,10 +506,10 @@ fn dot(frame: &mut Frame, cx: f32, cy: f32, radius: f32, fg: Rgb) {
 }
 
 /// Render a buffer to a fresh pixel vector (used for the icon and screenshots).
-pub fn render(buf: &Buffer, fonts: &mut Fonts, pad: usize) -> (Vec<u32>, usize, usize) {
+pub fn render(buf: &Buffer, fonts: &mut Fonts, pad: usize, plots: &[Plot]) -> (Vec<u32>, usize, usize) {
     let (width, height) = pixel_size(fonts, buf.area.width, buf.area.height, pad);
     let mut pixels = vec![0u32; width * height];
-    paint(buf, fonts, &mut Frame { pixels: &mut pixels, width, height }, (pad, pad));
+    paint(buf, fonts, &mut Frame { pixels: &mut pixels, width, height }, (pad, pad), plots);
     (pixels, width, height)
 }
 
@@ -463,7 +574,7 @@ mod tests {
     #[test]
     fn an_empty_buffer_is_solid_charcoal() {
         let mut fonts = Fonts::new(16.0);
-        let (pixels, w, h) = render(&buffer(12, 3), &mut fonts, 4);
+        let (pixels, w, h) = render(&buffer(12, 3), &mut fonts, 4, &[]);
         assert_eq!(pixels.len(), w * h);
         assert!(pixels.iter().all(|p| *p == CHARCOAL));
     }
@@ -474,7 +585,7 @@ mod tests {
         let mut buf = buffer(4, 2);
         buf.set_string(1, 0, "M", Style::new().fg(Color::Black).bg(Color::Cyan));
         buf.set_string(2, 1, "x", Style::new().fg(Color::Cyan));
-        let (pixels, w, _) = render(&buf, &mut fonts, 0);
+        let (pixels, w, _) = render(&buf, &mut fonts, 0, &[]);
         // selected cell: jade background with charcoal ink
         let sel = cell_pixels(&pixels, w, &fonts, 1, 0);
         assert!(sel.iter().filter(|p| **p == JADE).count() > sel.len() / 3);
@@ -493,7 +604,7 @@ mod tests {
         let ink = |style: Style, fonts: &mut Fonts| {
             let mut buf = buffer(1, 1);
             buf.set_string(0, 0, "H", style.fg(Color::White));
-            let (pixels, _, _) = render(&buf, fonts, 0);
+            let (pixels, _, _) = render(&buf, fonts, 0, &[]);
             pixels.iter().map(|p| (p & 0xff) as u64).sum::<u64>()
         };
         let regular = ink(Style::new(), &mut fonts);
@@ -508,7 +619,7 @@ mod tests {
         let mut fonts = Fonts::new(16.0);
         let mut buf = buffer(1, 1);
         buf.set_string(0, 0, "▀", Style::new().fg(Color::Rgb(200, 10, 10)).bg(Color::Rgb(10, 10, 200)));
-        let (pixels, w, h) = render(&buf, &mut fonts, 0);
+        let (pixels, w, h) = render(&buf, &mut fonts, 0, &[]);
         let half = fonts.cell_h / 2;
         for y in 0..h {
             for x in 0..w {
@@ -519,7 +630,7 @@ mod tests {
         // a full block covers everything
         let mut buf = buffer(1, 1);
         buf.set_string(0, 0, "█", Style::new().fg(Color::Cyan));
-        let (pixels, _, _) = render(&buf, &mut fonts, 0);
+        let (pixels, _, _) = render(&buf, &mut fonts, 0, &[]);
         assert!(pixels.iter().all(|p| *p == JADE));
     }
 
@@ -530,7 +641,7 @@ mod tests {
         for (y, row) in ["┌─┐", "│ │", "└─┘"].iter().enumerate() {
             buf.set_string(0, y as u16, *row, Style::new().fg(Color::Cyan));
         }
-        let (pixels, w, _) = render(&buf, &mut fonts, 0);
+        let (pixels, w, _) = render(&buf, &mut fonts, 0, &[]);
         let at = |x: usize, y: usize| pixels[y * w + x];
         let (cw, ch) = (fonts.cell_w, fonts.cell_h);
         // the top edge is unbroken from the first corner's centre to the last
@@ -552,7 +663,7 @@ mod tests {
         let lit = |c: char, fonts: &mut Fonts| {
             let mut buf = buffer(1, 1);
             buf.set_string(0, 0, c.to_string(), Style::new().fg(Color::White));
-            let (pixels, w, h) = render(&buf, fonts, 0);
+            let (pixels, w, h) = render(&buf, fonts, 0, &[]);
             // brightness in each of the eight dot regions (2 columns × 4 rows)
             let mut regions = [0u64; 8];
             for y in 0..h {
@@ -570,7 +681,7 @@ mod tests {
         let empty = {
             let mut buf = buffer(1, 1);
             buf.set_string(0, 0, "\u{2800}", Style::new().fg(Color::White));
-            render(&buf, &mut fonts, 0).0
+            render(&buf, &mut fonts, 0, &[]).0
         };
         assert!(empty.iter().all(|p| *p == CHARCOAL));
     }
@@ -582,7 +693,7 @@ mod tests {
             assert!(fonts.covers(c));
             let mut buf = buffer(1, 1);
             buf.set_string(0, 0, c.to_string(), Style::new().fg(Color::White));
-            let (pixels, _, _) = render(&buf, &mut fonts, 0);
+            let (pixels, _, _) = render(&buf, &mut fonts, 0, &[]);
             assert!(pixels.iter().any(|p| *p != CHARCOAL), "{c} drew nothing");
         }
     }
@@ -592,12 +703,12 @@ mod tests {
         let mut fonts = Fonts::new(16.0);
         let mut buf = buffer(1, 1);
         buf.set_string(0, 0, " ", Style::new().fg(Color::Cyan).add_modifier(Modifier::REVERSED));
-        let (pixels, _, _) = render(&buf, &mut fonts, 0);
+        let (pixels, _, _) = render(&buf, &mut fonts, 0, &[]);
         assert!(pixels.iter().all(|p| *p == JADE), "reversed swaps foreground and background");
         let brightest = |style: Style, fonts: &mut Fonts| {
             let mut buf = buffer(1, 1);
             buf.set_string(0, 0, "█", style);
-            render(&buf, fonts, 0).0[0] & 0xff
+            render(&buf, fonts, 0, &[]).0[0] & 0xff
         };
         let normal = brightest(Style::new().fg(Color::White), &mut fonts);
         let dim = brightest(Style::new().fg(Color::White).add_modifier(Modifier::DIM), &mut fonts);

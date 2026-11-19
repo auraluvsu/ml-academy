@@ -104,6 +104,11 @@ pub struct ExamView {
 }
 
 impl ExamView {
+    /// Whether keys are going into the answer box.
+    pub fn typing(&self) -> bool {
+        self.phase == Phase::Answering
+    }
+
     pub fn new(course: &Course, module: usize, seed: u64) -> Self {
         let questions = pick(course, module, seed);
         let n = questions.len();
@@ -175,6 +180,10 @@ impl ExamView {
         self.outcome[self.index] = Some(correct);
         let q = &self.questions[self.index];
         store.record_answer(&q.lesson, correct);
+        // a wrong answer joins the review queue; a right one moves it along
+        if let Some(problem) = self.problems.get(self.index) {
+            store.review(&q.lesson, &problem.id, correct);
+        }
         self.part = 0;
         self.input.clear();
         self.note = None;
@@ -465,7 +474,7 @@ impl ExamView {
             input_area,
         );
         f.render_widget(
-            Paragraph::new(Span::styled(" Enter record answer · Ctrl+N skip · Esc leave the exam", theme::dim())),
+            Paragraph::new(Span::styled(" Enter record answer · Ctrl+N skip · Esc leave the exam · F1 keys", theme::dim())),
             foot,
         );
     }
@@ -533,6 +542,10 @@ impl ExamView {
             list_area,
             &mut state,
         );
+        let selected = self.selected;
+        super::hits::list_rows(Block::bordered().inner(list_area), state.offset(), vec![1; n], |i| {
+            super::hits::Click::Keys(super::hits::steps(selected, i))
+        });
 
         // the highlighted question in full, with what was given and the answer
         let width = detail_area.width.saturating_sub(4) as usize;

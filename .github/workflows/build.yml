@@ -133,6 +133,25 @@ jobs:
         run: |
           file dist/windows/ml-academy.exe
           file dist/windows/ml-academy.exe | grep -q "PE32+ executable.*(GUI).*x86-64"
+      - name: Check the signing script with a throwaway certificate
+        # Releases sign with the real certificate (release.yml); this makes
+        # sure the script works before one is ever used. The uploaded exe
+        # stays unsigned.
+        run: |
+          sudo apt-get install -y --no-install-recommends osslsigncode
+          cd "$RUNNER_TEMP"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 1 \
+            -subj "/CN=ML Academy test signing" -addext "extendedKeyUsage=codeSigning"
+          openssl pkcs12 -export -inkey key.pem -in cert.pem -out test.pfx -passout pass:test
+          cp "$GITHUB_WORKSPACE/dist/windows/ml-academy.exe" signed.exe
+          WINDOWS_CERT_PFX=$(base64 -w0 test.pfx) WINDOWS_CERT_PASSWORD=test \
+            SIGN_TIMESTAMP_URL= SIGN_VERIFY_CAFILE=cert.pem \
+            "$GITHUB_WORKSPACE/scripts/sign-windows.sh" signed.exe
+          osslsigncode extract-signature -in signed.exe -out signature.der
+          if cmp -s signed.exe "$GITHUB_WORKSPACE/dist/windows/ml-academy.exe"; then
+            echo "the signed file is unchanged" >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: ml-academy-windows
