@@ -19,6 +19,10 @@ executable. There are two front-ends over the same course:
   lists 63 key terms with one-line definitions and links to their lessons
 - **Bookmarks and notes**: in a lesson, `m` bookmarks it and `e` keeps a note
   on it; `m` on the course map lists your bookmarks
+- **Spaced repetition**: every problem you practise joins a review queue.
+  Ones you got wrong, needed a hint for or skipped come back the next day;
+  ones you solve cleanly come back after 3, 7, 16 and then 35 days. The
+  course map shows what's due and `r` starts a review
 - **End-of-module exams**: twelve mixed questions from every lesson in a
   module, with no hints, one try each and an optional time limit; scoring 80 %
   earns the module a ★ on the course map
@@ -103,7 +107,9 @@ and click a plot to move its point (k-NN, gradient descent, tangent). The
 terminal app can use the mouse as well: switch it on in the settings (`o`).
 
 Extra keys in the window: `Ctrl` `+` / `Ctrl` `-` / `Ctrl` `0` zoom, `F11`
-full screen, `Ctrl` `V` paste. The zoom, window size and position, and whether it was maximised or
+full screen, `Ctrl` `V` paste. Lab plots — curves, loss charts, scatter points and decision
+regions — are drawn at full pixel resolution with smooth, anti-aliased lines and
+shading, where the terminal uses Braille dots and half blocks. The zoom, window size and position, and whether it was maximised or
 full screen, are remembered in `window.json` next to `progress.json`.
 
 Download it from the repository's *Releases* page; every merge to `master`
@@ -209,6 +215,7 @@ src/engine/         expression parser, answer validators, linear algebra, statis
 src/ml/             linear regression, logistic regression, MLP + backprop, optimizers, k-NN, k-means, decision tree, datasets
 src/labs/           the 13 interactive sandboxes
 src/ui/             screens shared by both front-ends: course map, lesson reader, practice, exams, settings, widgets
+src/ui/vector.rs    plots recorded as shapes, which the window app paints at full resolution
 src/ui/keymap.rs    key remaps from settings.json; src/ui/shortcuts.rs: every shortcut, for the help
 src/ui/theme.rs     colour schemes (dark, light, high contrast for each front-end) and data colours
 src/gui/            the window front-end: colour scheme, pixel renderer, key mapping, event loop

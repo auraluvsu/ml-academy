@@ -221,7 +221,14 @@ impl Gui {
 
         surface.resize(width, height).map_err(|e| format!("could not resize the surface: {e}"))?;
         let mut buffer = surface.buffer_mut().map_err(|e| format!("could not access the frame buffer: {e}"))?;
-        render::paint(terminal.backend().buffer(), fonts, &mut Frame { pixels: &mut buffer, width: w, height: h }, offset);
+        let plots = crate::ui::vector::take();
+        render::paint(
+            terminal.backend().buffer(),
+            fonts,
+            &mut Frame { pixels: &mut buffer, width: w, height: h },
+            offset,
+            &plots,
+        );
         buffer.present().map_err(|e| format!("could not present the frame: {e}"))?;
         *frames += 1;
         Ok(())
@@ -388,6 +395,8 @@ impl ApplicationHandler for Gui {
 /// one-line report (what was rendered), which the smoke test prints.
 pub fn run(options: Options) -> Result<String, String> {
     theme::set_skin(theme::Skin::Jade);
+    // draw plots at full resolution rather than with Braille and half blocks
+    crate::ui::vector::set_enabled(true);
     crate::ui::clipboard::set_backend(|text| with_clipboard(|c| c.set_text(text.to_string())));
     let course = Course::load().map_err(|e| format!("the embedded course failed to load: {e}"))?;
     let path = if options.smoke_test {

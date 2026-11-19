@@ -88,14 +88,21 @@ impl Lab for KnnLab {
         let inner = block.inner(main);
         f.render_widget(block, main);
 
-        let (w, h) = (inner.width, inner.height);
+        // The votes are cached on a grid: two per cell (one per half block)
+        // in a terminal, and as fine as the window app samples the field.
+        let (sx, sy) = if crate::ui::vector::enabled() {
+            (crate::ui::vector::FIELD_SAMPLES.0 as u16, crate::ui::vector::FIELD_SAMPLES.1 as u16)
+        } else {
+            (1, 2)
+        };
+        let (w, h) = (inner.width * sx, inner.height * sy);
         let stale = !matches!(&self.cache, Some((cw, ch, ck, _)) if *cw == w && *ch == h && *ck == k);
         if stale {
-            let mut cells = Vec::with_capacity(w as usize * h as usize * 2);
-            for half in 0..(2 * h as usize) {
-                for cx in 0..w as usize {
-                    let x = XR.0 + (cx as f64 + 0.5) / w.max(1) as f64 * (XR.1 - XR.0);
-                    let y = YR.1 - (half as f64 + 0.5) / (2 * h.max(1)) as f64 * (YR.1 - YR.0);
+            let mut cells = Vec::with_capacity(w as usize * h as usize);
+            for row in 0..h as usize {
+                for col in 0..w as usize {
+                    let x = XR.0 + (col as f64 + 0.5) / w.max(1) as f64 * (XR.1 - XR.0);
+                    let y = YR.1 - (row as f64 + 0.5) / h.max(1) as f64 * (YR.1 - YR.0);
                     cells.push(knn::classify(&self.train.x, &self.train.y, 3, &[x, y], k).class as u8);
                 }
             }
@@ -103,9 +110,9 @@ impl Lab for KnnLab {
         }
         let cells = &self.cache.as_ref().unwrap().3;
         let field = |x: f64, y: f64| {
-            let cx = (((x - XR.0) / (XR.1 - XR.0)) * w as f64) as usize;
-            let half = (((YR.1 - y) / (YR.1 - YR.0)) * 2.0 * h as f64) as usize;
-            let idx = half.min((2 * h as usize).saturating_sub(1)) * w as usize + cx.min((w as usize).saturating_sub(1));
+            let col = (((x - XR.0) / (XR.1 - XR.0)) * w as f64) as usize;
+            let row = (((YR.1 - y) / (YR.1 - YR.0)) * h as f64) as usize;
+            let idx = row.min((h as usize).saturating_sub(1)) * w as usize + col.min((w as usize).saturating_sub(1));
             theme::class_bg(cells.get(idx).copied().unwrap_or(0) as usize % 6)
         };
 

@@ -1,6 +1,7 @@
 
  ML ACADEMY   from GCSE maths to neural networks, built from scratch
  Read, practise, experiment.   / search · g glossary · m bookmarks · s stats · o settings
+ ↻ Review: problems you practise join your review queue
 ┌ Modules ─────────────────────────────────┐┌ Module 1 · Foundation GCSE Maths Bridge ─────────────────────────────────┐
 │ 1 Foundation GCSE Maths Bridge     0%    ││Number, algebra, straight-line graphs, probability and averages — the     │
 │ 2 Higher GCSE & A-Level Core Mat   0%    ││bedrock everything else stands on.                                        │
@@ -22,7 +23,6 @@
 │                                          ││  ○ 1.4.2 Averages, range and data distributions                    0/7   │
 │                                          ││─ Exam                                                                    │
 │                                          ││  ◆ Module 1 exam                                             not taken   │
-│                                          ││                                                                          │
 │                                          ││                                                                          │
 │                                          ││                                                                          │
 │                                          ││                                                                          │

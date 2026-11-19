@@ -7,7 +7,6 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Color;
 use ratatui::text::Line;
-use ratatui::widgets::canvas::Points;
 
 const FUNCS: &[&str] = &["Bowl  x²", "Shifted bowl  (x−2)² + 1", "Double well  x⁴ − 4x² + x", "Bumpy  x² + 2·sin(4x)"];
 
@@ -155,7 +154,7 @@ impl Lab for DescentLab {
             widgets::draw_axes(ctx, xr, yr);
             widgets::plot_fn(ctx, &|t| f(which, t), xr, yr, Color::LightCyan);
             ctx.layer();
-            ctx.draw(&Points { coords: trail, color: Color::Yellow });
+            widgets::dots(ctx, trail, Color::Yellow);
             if x.is_finite() && y.is_finite() {
                 ctx.print(x, y.clamp(yr.0, yr.1), "●");
             }

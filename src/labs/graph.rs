@@ -8,7 +8,6 @@ use ratatui::crossterm::event::KeyEvent;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::text::Line;
-use ratatui::widgets::canvas::Points;
 
 const FAMILIES: &[&str] = &["Line", "Quadratic", "Exponential", "Logarithm", "Sine wave", "Sigmoid", "Tanh", "ReLU"];
 
@@ -222,7 +221,7 @@ impl Lab for GraphLab {
         let c = canvas(format!(" {} ", FAMILIES[family]), xr, yr, |ctx| {
             widgets::draw_axes(ctx, xr, yr);
             if family == 0 && !this.done[0] {
-                ctx.draw(&Points { coords: &[(0.0, 1.0), (2.0, 5.0)], color: Color::LightRed });
+                widgets::dots(ctx, &[(0.0, 1.0), (2.0, 5.0)], Color::LightRed);
                 ctx.print(2.0, 5.0, " target");
             }
             widgets::plot_fn(ctx, &|x| this.eval(x), xr, yr, Color::LightCyan);

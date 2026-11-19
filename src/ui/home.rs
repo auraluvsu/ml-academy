@@ -42,6 +42,20 @@ fn entries(course: &Course, module: usize) -> Vec<Entry> {
     out
 }
 
+/// How many problems are due for review, on the course map.
+fn review_line(course: &Course, store: &Store) -> Line<'static> {
+    let today = crate::progress::day_number();
+    let due = store.due_reviews(course, today).len();
+    let (text, style) = match (due, store.next_review_day(today)) {
+        (0, None) => (" ↻ Review: problems you practise join your review queue".to_string(), theme::dim()),
+        (0, Some(day)) if day == today + 1 => (" ↻ Review: nothing due today · next tomorrow".to_string(), theme::dim()),
+        (0, Some(day)) => (format!(" ↻ Review: nothing due today · next in {} days", day - today), theme::dim()),
+        (1, _) => (" ↻ Review: 1 problem due today — press r".to_string(), Style::new().fg(theme::HEADING)),
+        (n, _) => (format!(" ↻ Review: {n} problems due today — press r"), Style::new().fg(theme::HEADING)),
+    };
+    Line::from(Span::styled(text, style))
+}
+
 fn first_selectable(list: &[Entry]) -> usize {
     list.iter().position(|e| !matches!(e, Entry::Chapter(_))).unwrap_or(0)
 }
@@ -88,6 +102,7 @@ impl Home {
             KeyCode::Char('m') => return Action::OpenBookmarks,
             KeyCode::Char('s') => return Action::OpenStats,
             KeyCode::Char('o') => return Action::OpenSettings,
+            KeyCode::Char('r') => return Action::OpenReview,
             KeyCode::Char('g') => return Action::OpenGlossary,
             KeyCode::Char('q') => return Action::Quit,
             KeyCode::Char('?') => return Action::Help,
@@ -141,7 +156,7 @@ impl Home {
 
     pub fn draw(&mut self, f: &mut Frame, area: Rect, course: &Course, store: &Store, total_missions: usize) {
         let [head, body, gauge, foot] =
-            Layout::vertical([Constraint::Length(3), Constraint::Min(8), Constraint::Length(3), Constraint::Length(1)])
+            Layout::vertical([Constraint::Length(4), Constraint::Min(8), Constraint::Length(3), Constraint::Length(1)])
                 .areas(area);
         f.render_widget(
             Paragraph::new(vec![
@@ -153,6 +168,7 @@ impl Home {
                     " Read, practise, experiment.   / search · g glossary · m bookmarks · s stats · o settings",
                     theme::dim(),
                 )),
+                review_line(course, store),
             ])
             .block(Block::default().padding(ratatui::widgets::Padding::top(1))),
             head,
