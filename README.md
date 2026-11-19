@@ -26,6 +26,9 @@ executable. There are two front-ends over the same course:
   problems solved per day, accuracy by module and the lessons to revisit
 - **Themes**: `o` on the course map opens the settings, where you can switch
   between dark, light and high-contrast colours in both apps
+- **Your own keys**: any key can act as another (say `Alt+S` for `F2` on a
+  laptop that hides F-keys behind Fn, or vim-style keys), set in
+  `settings.json`; `?` or `F1` lists every shortcut for the screen you're on
 - **Three capstone models in pure Rust**: a linear regressor, a logistic
   classifier and a multi-layer perceptron with hand-written backpropagation
 
@@ -65,7 +68,23 @@ Progress is saved to `~/.local/share/ml-academy/progress.json`
 theme to `settings.json` beside it. In the dark theme the terminal app uses
 your terminal's own colours; the light and high-contrast themes set every
 colour themselves, so they look the same in any terminal (best with 24-bit
-colour). Each save merges in
+colour).
+
+Key remaps go in the same file, each mapping the key you press to the key it
+should act as:
+
+```json
+{
+  "theme": "dark",
+  "keys": { "alt+s": "f2", "ctrl+d": "pgdn" }
+}
+```
+
+Keys are written like `f2`, `ctrl+d`, `alt+shift+left`, `pgdn`, `space`,
+`enter` or a single character. The original key keeps working, and a remapped
+plain letter still types normally in answers, searches and notes. Press `r` on
+the settings screen to load changes; entries that can't be read are listed
+there and ignored. Each save merges in
 whatever is already on disk, so the terminal and window apps can be open at
 the same time without losing each other's progress. Resetting, or finding the
 file unreadable, first copies it to `progress.json.<unix-time>.bak` beside it;
@@ -159,6 +178,7 @@ src/engine/         expression parser, answer validators, linear algebra, statis
 src/ml/             linear regression, logistic regression, MLP + backprop, optimizers, k-NN, k-means, decision tree, datasets
 src/labs/           the 13 interactive sandboxes
 src/ui/             screens shared by both front-ends: course map, lesson reader, practice, exams, settings, widgets
+src/ui/keymap.rs    key remaps from settings.json; src/ui/shortcuts.rs: every shortcut, for the help
 src/ui/theme.rs     colour schemes (dark, light, high contrast for each front-end) and data colours
 src/gui/            the window front-end: colour scheme, pixel renderer, key mapping, event loop
 assets/fonts/       Adwaita Mono (SIL Open Font License), embedded in the window front-end
