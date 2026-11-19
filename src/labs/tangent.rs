@@ -9,7 +9,6 @@ use ratatui::crossterm::event::KeyEvent;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::text::Line;
-use ratatui::widgets::canvas::Points;
 
 const FUNCS: &[&str] = &["x²", "x³ − 3x", "sin(x)", "eˣ", "sigmoid(x)"];
 const DERIVS: &[&str] = &["2x", "3x² − 3", "cos(x)", "eˣ", "σ(x)(1 − σ(x))"];
@@ -85,7 +84,7 @@ impl Lab for TangentLab {
             widgets::plot_fn(ctx, &|t| y + exact * (t - x), xr, yr, Color::Green);
             widgets::plot_fn(ctx, &|t| y + secant * (t - x), xr, yr, Color::Yellow);
             ctx.layer();
-            ctx.draw(&Points { coords: &[(x, y), (x + h, y2)], color: Color::White });
+            widgets::dots(ctx, &[(x, y), (x + h, y2)], Color::White);
             ctx.print(x, y, "P");
             if h >= 0.2 {
                 ctx.print(x + h, y2, "Q");

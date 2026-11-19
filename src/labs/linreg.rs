@@ -5,8 +5,8 @@ use super::{Lab, Mission};
 use crate::engine::rng::Rng;
 use crate::ml::data;
 use crate::ml::linreg::{LinearRegression, closed_form_1d};
-use crate::ui::theme;
 use crate::ui::widgets::{self, Param, Params, Series, kv, kv_colored, note};
+use crate::ui::{theme, vector};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -236,6 +236,22 @@ impl Lab for LinRegLab {
             .x_axis(Axis::default().style(theme::dim()).bounds([x0, x1]).labels(["0", "1.1", "2.2"]))
             .y_axis(Axis::default().style(theme::dim()).bounds([0.0, 5.0]).labels(["0", "2.5", "5"]));
         f.render_widget(chart, top);
+        if vector::enabled()
+            && let Some(graph) = widgets::chart_graph_area(f.buffer_mut(), Block::bordered().inner(top))
+        {
+            use vector::Series::{Line, Scatter};
+            vector::chart(
+                graph,
+                (x0, x1),
+                (0.0, 5.0),
+                &[
+                    (Line, theme::DIM, &ideal),
+                    (Scatter, Color::LightCyan, &train),
+                    (Scatter, Color::Yellow, &test),
+                    (Line, Color::White, &fit),
+                ],
+            );
+        }
 
         widgets::line_chart(
             f,
