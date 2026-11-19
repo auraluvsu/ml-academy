@@ -138,6 +138,7 @@ const SOURCES: &[ModuleSource] = &[
             include_str!("../../content/m5_c2_activations.md"),
             include_str!("../../content/m5_c3_forward_backprop.md"),
             include_str!("../../content/m5_c4_optimizers_regularization.md"),
+            include_str!("../../content/m5_c5_modern_deep_learning.md"),
         ],
     },
     ModuleSource {

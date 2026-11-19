@@ -3,8 +3,10 @@
 //! verified against numerical differentiation in the unit tests.
 
 pub mod boosting;
+pub mod conv;
 pub mod data;
 pub mod forest;
+pub mod init;
 pub mod kmeans;
 pub mod knn;
 pub mod linreg;
@@ -13,8 +15,11 @@ pub mod metrics;
 pub mod mlp;
 pub mod naive_bayes;
 pub mod optim;
+pub mod rnn;
 pub mod scale;
 pub mod svm;
+pub mod tokenize;
+pub mod transformer;
 pub mod tree;
 
 /// The logistic sigmoid, written to avoid overflow for large |z|.

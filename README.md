@@ -10,13 +10,13 @@ executable. There are two front-ends over the same course:
   charcoal (`#0d0d0d`) and jade (`#00a86b`): `ml-academy.exe` on Windows, an
   app bundle on macOS and `ml-academy-gui` on Linux
 
-- **66 lessons** in six modules, each with worked examples and ASCII diagrams
-- **486 practice problems** with instant validation, progressive hints and
+- **71 lessons** in six modules, each with worked examples and ASCII diagrams
+- **519 practice problems** with instant validation, progressive hints and
   worked solutions (many are multi-step)
 - **13 interactive labs** with 36 missions: tweak hyperparameters and watch
   loss curves and decision boundaries update live
 - **Search and a glossary**: `/` finds any lesson or practice question, `g`
-  lists 94 key terms with one-line definitions and links to their lessons
+  lists 106 key terms with one-line definitions and links to their lessons
 - **Bookmarks and notes**: in a lesson, `m` bookmarks it and `e` keeps a note
   on it; `m` on the course map lists your bookmarks
 - **Spaced repetition**: every problem you practise joins a review queue.
@@ -196,7 +196,7 @@ works with the standard Rust toolchain. The same front-end also runs on Linux
 | 2 | Higher GCSE & A-Level Core Maths — functions, exponentials/logs, trigonometry, distance, calculus, statistics, distributions and Bayes, entropy and cross-entropy, partial derivatives, gradients and Jacobians |
 | 3 | Linear Algebra from Scratch — vectors, dot products, norms, matrices, determinants, eigenvectors, covariance and PCA, the SVD |
 | 4 | Classical Machine Learning — the ML workflow, linear and logistic regression, trees, k-NN, k-means, cross-validation, precision/recall/F1, ROC and AUC, the bias–variance trade-off, feature scaling, naive Bayes, SVMs, random forests, gradient boosting |
-| 5 | Deep Learning — perceptrons, MLPs, activations, forward/backward propagation, optimizers, regularization |
+| 5 | Deep Learning — perceptrons, MLPs, activations, forward/backward propagation, optimizers, regularization, initialisation and batch norm, CNNs, RNNs, tokenisation and embeddings, attention and a transformer block |
 | 6 | Capstone Model Builder — build, train and evaluate three models |
 
 ## Project layout
@@ -213,7 +213,8 @@ src/settings.rs     settings.json: the learner's preferences, shared by both fro
 src/curriculum/     course structure and the chapter-file parser
 src/engine/         expression parser, answer validators, linear algebra, statistics, calculus, RNG
 src/ml/             linear regression, logistic regression, MLP + backprop, optimizers, k-NN, k-means, decision tree,
-                    naive Bayes, linear SVM, random forest, gradient boosting, metrics (ROC, AUC, k-fold), scaling, datasets
+                    naive Bayes, linear SVM, random forest, gradient boosting, metrics (ROC, AUC, k-fold), scaling, datasets,
+                    initialisation and batch norm, convolution, RNN, BPE tokeniser, a transformer block trained from scratch
 src/labs/           the 13 interactive sandboxes
 src/ui/             screens shared by both front-ends: course map, lesson reader, practice, exams, settings, widgets
 src/ui/vector.rs    plots recorded as shapes, which the window app paints at full resolution
