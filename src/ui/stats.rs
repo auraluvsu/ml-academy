@@ -46,7 +46,7 @@ pub fn summarize(course: &Course, store: &Store, now: u64) -> Summary {
     let active = |back: usize| days.get(&day(back)).is_some_and(DayActivity::is_active);
     let start = usize::from(!active(0));
     let streak = (start..).take_while(|&b| active(b)).count();
-    let recent = (0..CHART_DAYS).rev().map(|b| (day(b), days.get(&day(b)).copied().unwrap_or_default())).collect();
+    let recent = (0..CHART_DAYS).rev().map(|b| (day(b), days.get(&day(b)).cloned().unwrap_or_default())).collect();
     let week: Vec<String> = (0..7).map(day).collect();
     let seconds_week = week.iter().filter_map(|d| days.get(d)).map(|d| d.seconds as u64).sum();
     let seconds_total = days.values().map(|d| d.seconds as u64).sum();
@@ -284,10 +284,10 @@ mod tests {
     fn streaks_time_and_weakest_lessons() {
         let course = Course::load().unwrap();
         let mut store = temp_store("stats");
-        let active = DayActivity { answers: 3, correct: 2, solved: 1, seconds: 600 };
+        let active = DayActivity { answers: 3, correct: 2, solved: 1, seconds: 600, ..Default::default() };
         // active on the 7th, 8th and 9th, not yet today (the 10th); also the 1st
         for back in [1, 2, 3, 9] {
-            store.data.days.insert(progress::date_of(NOW - back * DAY), active);
+            store.data.days.insert(progress::date_of(NOW - back * DAY), active.clone());
         }
         let s = summarize(&course, &store, NOW);
         assert_eq!(s.streak, 3, "today hasn't broken the streak yet");
