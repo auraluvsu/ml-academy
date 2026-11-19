@@ -104,6 +104,11 @@ pub struct ExamView {
 }
 
 impl ExamView {
+    /// Whether keys are going into the answer box.
+    pub fn typing(&self) -> bool {
+        self.phase == Phase::Answering
+    }
+
     pub fn new(course: &Course, module: usize, seed: u64) -> Self {
         let questions = pick(course, module, seed);
         let n = questions.len();
@@ -465,7 +470,7 @@ impl ExamView {
             input_area,
         );
         f.render_widget(
-            Paragraph::new(Span::styled(" Enter record answer · Ctrl+N skip · Esc leave the exam", theme::dim())),
+            Paragraph::new(Span::styled(" Enter record answer · Ctrl+N skip · Esc leave the exam · F1 keys", theme::dim())),
             foot,
         );
     }

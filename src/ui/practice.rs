@@ -88,6 +88,11 @@ pub struct PracticeView {
 }
 
 impl PracticeView {
+    /// Whether keys are going into the answer box.
+    pub fn typing(&self) -> bool {
+        self.phase == Phase::Answering
+    }
+
     pub fn new(lesson: &Lesson) -> Self {
         PracticeView {
             mode: Mode::Lesson(lesson.id.clone()),
@@ -490,7 +495,7 @@ impl PracticeView {
         f.render_widget(
             Paragraph::new(Span::styled(
                 format!(
-                    " Enter submit · Tab hint ({}/{}) · F2 solution · Ctrl+N skip · Esc leave{}",
+                    " Enter submit · Tab hint ({}/{}) · F2 solution · Ctrl+N skip · Esc leave · F1 keys{}",
                     self.hints_shown,
                     problem.hints.len(),
                     if solved_before { " · solved before ✔" } else { "" }

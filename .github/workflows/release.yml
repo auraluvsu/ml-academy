@@ -10,7 +10,9 @@
 #
 # Everything is built by build.yml (tests first) with the version stamped in:
 # the Windows app, the Linux terminal app, the Linux window app and the macOS
-# app bundle. They are attached with a SHA256SUMS file and notes grouped from
+# app bundle. The Windows app is signed when the WINDOWS_CERT_PFX and
+# WINDOWS_CERT_PASSWORD secrets are set (scripts/sign-windows.sh) and left
+# unsigned otherwise. They are attached with a SHA256SUMS file and notes grouped from
 # the commits since the previous tag. The tag itself is created along with the
 # release; tags made by this workflow's token don't start another run.
 name: Release
@@ -79,6 +81,15 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
+      - name: Sign the Windows application
+        env:
+          WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          if [ -n "$WINDOWS_CERT_PFX" ]; then
+            sudo apt-get install -y --no-install-recommends osslsigncode
+          fi
+          ./scripts/sign-windows.sh artifacts/ml-academy-windows/ml-academy.exe
       - name: Name, package and checksum the files
         run: |
           version=$VERSION
