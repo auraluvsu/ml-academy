@@ -42,7 +42,12 @@ fn run_tui() -> ExitCode {
     // pasted text arrives as one event rather than as a stream of key presses
     let _ = ratatui::crossterm::execute!(std::io::stdout(), ratatui::crossterm::event::EnableBracketedPaste);
     let result = ui::run(&mut terminal, &mut app);
-    let _ = ratatui::crossterm::execute!(std::io::stdout(), ratatui::crossterm::event::DisableBracketedPaste);
+    let _ = ratatui::crossterm::execute!(
+        std::io::stdout(),
+        ratatui::crossterm::event::DisableBracketedPaste,
+        // in case the loop stopped early with the mouse still captured
+        ratatui::crossterm::event::DisableMouseCapture
+    );
     ratatui::restore();
 
     app.finish();

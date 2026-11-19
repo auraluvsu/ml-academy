@@ -25,7 +25,7 @@ pub fn gini(counts: &[usize]) -> f64 {
     1.0 - counts.iter().map(|c| (*c as f64 / n as f64).powi(2)).sum::<f64>()
 }
 
-fn class_counts(ys: &[usize], rows: &[usize], classes: usize) -> Vec<usize> {
+pub(crate) fn class_counts(ys: &[usize], rows: &[usize], classes: usize) -> Vec<usize> {
     let mut counts = vec![0; classes];
     for r in rows {
         counts[ys[*r]] += 1;
@@ -33,16 +33,29 @@ fn class_counts(ys: &[usize], rows: &[usize], classes: usize) -> Vec<usize> {
     counts
 }
 
-fn majority(counts: &[usize]) -> usize {
+pub(crate) fn majority(counts: &[usize]) -> usize {
     counts.iter().enumerate().max_by_key(|(i, c)| (**c, usize::MAX - *i)).map(|(i, _)| i).unwrap_or(0)
 }
 
 /// The best (feature, threshold) for a set of rows, with its weighted Gini.
 pub fn best_split(xs: &[Vec<f64>], ys: &[usize], rows: &[usize], classes: usize, min_leaf: usize) -> Option<(usize, f64, f64)> {
-    let features = xs.first().map(|r| r.len()).unwrap_or(0);
+    let features: Vec<usize> = (0..xs.first().map(|r| r.len()).unwrap_or(0)).collect();
+    best_split_among(xs, ys, rows, classes, min_leaf, &features)
+}
+
+/// The best split using only the given features (a random forest tries a
+/// random few at each node).
+pub fn best_split_among(
+    xs: &[Vec<f64>],
+    ys: &[usize],
+    rows: &[usize],
+    classes: usize,
+    min_leaf: usize,
+    features: &[usize],
+) -> Option<(usize, f64, f64)> {
     let n = rows.len();
     let mut best: Option<(usize, f64, f64)> = None;
-    for f in 0..features {
+    for &f in features {
         let mut sorted: Vec<usize> = rows.to_vec();
         sorted.sort_by(|a, b| xs[*a][f].total_cmp(&xs[*b][f]));
         let mut left = vec![0usize; classes];

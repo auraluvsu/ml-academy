@@ -324,6 +324,10 @@ impl BackpropLab {
 }
 
 impl Lab for BackpropLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Char(' ') | KeyCode::Enter | KeyCode::Char('s') => self.advance(),

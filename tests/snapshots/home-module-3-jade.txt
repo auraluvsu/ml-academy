@@ -1,6 +1,7 @@
 
  ML ACADEMY   from GCSE maths to neural networks, built from scratch
  Read, practise, experiment.   / search · g glossary · m bookmarks · s stats · o settings
+ ↻ Review: problems you practise join your review queue
 ┌ Modules ─────────────────────────────────┐┌ Module 3 · Linear Algebra from Scratch ──────────────────────────────────┐
 │ 1 Foundation GCSE Maths Bridge     0%    ││Vectors, dot products, matrices, transformations and eigenvectors — the   │
 │ 2 Higher GCSE & A-Level Core Mat   0%    ││language data is written in.                                              │
@@ -21,16 +22,15 @@
 │                                          ││  ○ 3.4.1 Matrices as transformations                               0/8   │
 │                                          ││  ○ 3.4.2 Eigenvalues, eigenvectors and dimensionality reduction    0/8   │
 │                                          ││  ⚗ Lab · Matrix Transformation Lab                        0/3 missions   │
-│                                          ││─ Exam                                                                    │
-│                                          ││  ◆ Module 3 exam                                             not taken   │
-│                                          ││                                                                          │
-│                                          ││                                                                          │
-│                                          ││                                                                          │
+│                                          ││─ 3.5  Matrix decompositions: PCA and the SVD                             │
+│                                          ││  ○ 3.5.1 Covariance and principal component analysis               0/7   │
+│                                          ││  ○ 3.5.2 The singular value decomposition                          0/8   │
+│                                          ││  ⚗ Lab · Matrix Transformation Lab                        0/3 missions   │
 │                                          ││──────────────────────────────────────────────────────────────────────────│
 │                                          ││Not started · 7 practice problems with hints and worked solutions         │
 │                                          ││                                                                          │
 └──────────────────────────────────────────┘└──────────────────────────────────────────────────────────────────────────┘
 ┌ Overall progress ────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│                                    Lessons 0/55 · Problems 0/412 · Missions 0/36                                     │
+│                                    Lessons 0/71 · Problems 0/519 · Missions 0/36                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  ↑↓ move · → open · ← back · 1-6 module · x export · i import · ? help · q quit

@@ -180,6 +180,10 @@ impl ExamView {
         self.outcome[self.index] = Some(correct);
         let q = &self.questions[self.index];
         store.record_answer(&q.lesson, correct);
+        // a wrong answer joins the review queue; a right one moves it along
+        if let Some(problem) = self.problems.get(self.index) {
+            store.review(&q.lesson, &problem.id, correct);
+        }
         self.part = 0;
         self.input.clear();
         self.note = None;
@@ -538,6 +542,10 @@ impl ExamView {
             list_area,
             &mut state,
         );
+        let selected = self.selected;
+        super::hits::list_rows(Block::bordered().inner(list_area), state.offset(), vec![1; n], |i| {
+            super::hits::Click::Keys(super::hits::steps(selected, i))
+        });
 
         // the highlighted question in full, with what was given and the answer
         let width = detail_area.width.saturating_sub(4) as usize;

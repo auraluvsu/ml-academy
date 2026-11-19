@@ -1,7 +1,7 @@
 //! The course map: modules on the left, the selected module's lessons and
 //! labs on the right, overall progress along the bottom.
 
-use super::{Action, markdown, theme};
+use super::{Action, hits, markdown, theme};
 use crate::curriculum::Course;
 use crate::labs;
 use crate::progress::Store;
@@ -40,6 +40,20 @@ fn entries(course: &Course, module: usize) -> Vec<Entry> {
         out.push(Entry::Exam);
     }
     out
+}
+
+/// How many problems are due for review, on the course map.
+fn review_line(course: &Course, store: &Store) -> Line<'static> {
+    let today = crate::progress::day_number();
+    let due = store.due_reviews(course, today).len();
+    let (text, style) = match (due, store.next_review_day(today)) {
+        (0, None) => (" ↻ Review: problems you practise join your review queue".to_string(), theme::dim()),
+        (0, Some(day)) if day == today + 1 => (" ↻ Review: nothing due today · next tomorrow".to_string(), theme::dim()),
+        (0, Some(day)) => (format!(" ↻ Review: nothing due today · next in {} days", day - today), theme::dim()),
+        (1, _) => (" ↻ Review: 1 problem due today — press r".to_string(), Style::new().fg(theme::HEADING)),
+        (n, _) => (format!(" ↻ Review: {n} problems due today — press r"), Style::new().fg(theme::HEADING)),
+    };
+    Line::from(Span::styled(text, style))
 }
 
 fn first_selectable(list: &[Entry]) -> usize {
@@ -88,6 +102,7 @@ impl Home {
             KeyCode::Char('m') => return Action::OpenBookmarks,
             KeyCode::Char('s') => return Action::OpenStats,
             KeyCode::Char('o') => return Action::OpenSettings,
+            KeyCode::Char('r') => return Action::OpenReview,
             KeyCode::Char('g') => return Action::OpenGlossary,
             KeyCode::Char('q') => return Action::Quit,
             KeyCode::Char('?') => return Action::Help,
@@ -141,7 +156,7 @@ impl Home {
 
     pub fn draw(&mut self, f: &mut Frame, area: Rect, course: &Course, store: &Store, total_missions: usize) {
         let [head, body, gauge, foot] =
-            Layout::vertical([Constraint::Length(3), Constraint::Min(8), Constraint::Length(3), Constraint::Length(1)])
+            Layout::vertical([Constraint::Length(4), Constraint::Min(8), Constraint::Length(3), Constraint::Length(1)])
                 .areas(area);
         f.render_widget(
             Paragraph::new(vec![
@@ -153,6 +168,7 @@ impl Home {
                     " Read, practise, experiment.   / search · g glossary · m bookmarks · s stats · o settings",
                     theme::dim(),
                 )),
+                review_line(course, store),
             ])
             .block(Block::default().padding(ratatui::widgets::Padding::top(1))),
             head,
@@ -184,6 +200,7 @@ impl Home {
             .collect();
         let mut state = ListState::default().with_selected(Some(self.module));
         let module_border = if self.focus_entries { theme::dim() } else { theme::accent() };
+        let module_count = module_items.len();
         f.render_stateful_widget(
             List::new(module_items)
                 .block(Block::bordered().title(" Modules ").border_style(module_border))
@@ -191,6 +208,10 @@ impl Home {
             left,
             &mut state,
         );
+        // a click on a module shows it (the digit keys do the same)
+        hits::list_rows(Block::bordered().inner(left), state.offset(), vec![1; module_count], |i| {
+            hits::Click::Keys(vec![KeyEvent::from(KeyCode::Char(char::from(b'1' + i as u8)))])
+        });
 
         // ---- entries of the selected module
         let module = &course.modules[self.module];
@@ -278,6 +299,25 @@ impl Home {
             list_area,
             &mut entry_state,
         );
+        // a click on a lesson, lab or exam opens it
+        let module_index = self.module;
+        let mut opens = Vec::new();
+        for e in &list {
+            opens.push(match e {
+                Entry::Lesson(id) => Some(Action::OpenLesson(id.clone())),
+                Entry::Lab(id) => Some(Action::OpenLab(id.clone())),
+                Entry::Exam => Some(Action::OpenExam(module_index)),
+                Entry::Chapter(_) => None,
+            });
+        }
+        for (i, open) in opens.into_iter().enumerate() {
+            if let Some(action) = open {
+                let row = i.checked_sub(entry_state.offset()).map(|r| list_area.y + r as u16);
+                if let Some(y) = row.filter(|y| *y < list_area.bottom()) {
+                    hits::add(Rect::new(list_area.x, y, list_area.width, 1), hits::Click::Do(action));
+                }
+            }
+        }
 
         // ---- detail line for the highlighted entry
         let detail = match list.get(self.selected[self.module]) {

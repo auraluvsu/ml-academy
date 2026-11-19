@@ -1,36 +1,36 @@
 ┌ Glossary — type to filter ───────────────────────────────────────────────────────────────────────────────────────────┐
 │› █                                                                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ 75 results ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+┌ 106 results ─────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ ▸activation function  → 5.2.1 Sigmoid, tanh and ReLU                                                                 │
 │     The non-linear function a neuron applies to its weighted sum, e.g. ReLU or sigmoid.                              │
 │  Adam  → 5.4.1 Optimizers: SGD, Momentum and Adam                                                                    │
 │     An optimiser combining momentum with a per-parameter step size.                                                  │
 │  attention  → 5.5.5 Attention and a transformer block                                                                │
 │     Letting each position take a weighted average of every position's value, weighted by how well its key matches th │
+│  AUC  → 4.5.3 ROC curves and AUC                                                                                     │
+│     The area under the ROC curve: the chance a random positive scores higher than a random negative.                 │
 │  backpropagation  → 5.3.2 Backpropagation: the chain rule through layers                                             │
 │     The chain rule applied backwards through a network to get every weight's gradient.                               │
+│  bagging  → 4.6.3 Random forests                                                                                     │
+│     Training models on bootstrap samples of the data and averaging them, which reduces variance.                     │
 │  batch normalisation  → 5.5.1 Weight initialisation and batch normalisation                                          │
 │     Re-centring and re-scaling each feature inside a network with its mini-batch mean and variance, then a learned s │
 │  Bayes' theorem  → 2.4.1 Conditional probability and Bayes' theorem                                                  │
 │     P(A | B) = P(B | A) P(A) / P(B): updating a belief with evidence.                                                │
+│  bias-variance trade-off  → 4.5.4 The bias-variance trade-off and learning curves                                    │
+│     Flexible models have low bias but high variance and simple ones the reverse; the best test error lies between.   │
+│  binomial distribution  → 2.5.1 Expectation, variance rules and the binomial distribution                            │
+│     The number of successes in n independent trials that each succeed with probability p; mean np, variance np(1 - p │
 │  byte-pair encoding  → 5.5.4 Embeddings and tokenisation                                                             │
 │     A tokeniser that starts from characters and repeatedly merges the most frequent adjacent pair into a new token.  │
 │  centroid  → 4.4.3 k-means clustering                                                                                │
 │     The mean position of the points in a cluster.                                                                    │
 │  chain rule  → 2.3.2 Differentiation rules: the power rule and the chain rule                                        │
 │     The derivative of f(g(x)) is f'(g(x)) · g'(x): multiply the rates along the chain.                               │
+│  confusion matrix  → 4.5.2 The confusion matrix, precision, recall and F1                                            │
+│     A table counting each combination of actual and predicted class: true and false positives and negatives.         │
 │  convolution  → 5.5.2 Convolution and CNNs                                                                           │
 │     Sliding a small kernel of weights across an image, taking a weighted sum of the pixels under it at each position │
-│  cosine similarity  → 3.2.2 Cosine similarity and orthogonality                                                      │
-│     The cosine of the angle between two vectors: their dot product divided by both lengths.                          │
-│  cross-entropy  → 4.3.2 Cross-entropy loss and decision boundaries                                                   │
-│     The loss for predicted probabilities: −log of the probability given to the true class.                           │
-│  decision boundary  → 4.3.2 Cross-entropy loss and decision boundaries                                               │
-│     Where a classifier switches from predicting one class to another.                                                │
-│  decision tree  → 4.4.1 Decision trees                                                                               │
-│     A model that classifies by asking a sequence of yes/no questions about the features.                             │
-│  derivative  → 2.3.1 Rates of change and tangents                                                                    │
-│     The instantaneous rate of change of a function: the gradient of its tangent.                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  type to filter · ↑↓ choose · Enter open the lesson · Esc back

@@ -10,15 +10,19 @@ executable. There are two front-ends over the same course:
   charcoal (`#0d0d0d`) and jade (`#00a86b`): `ml-academy.exe` on Windows, an
   app bundle on macOS and `ml-academy-gui` on Linux
 
-- **55 lessons** in six modules, each with worked examples and ASCII diagrams
-- **412 practice problems** with instant validation, progressive hints and
+- **71 lessons** in six modules, each with worked examples and ASCII diagrams
+- **519 practice problems** with instant validation, progressive hints and
   worked solutions (many are multi-step)
 - **13 interactive labs** with 36 missions: tweak hyperparameters and watch
   loss curves and decision boundaries update live
 - **Search and a glossary**: `/` finds any lesson or practice question, `g`
-  lists 75 key terms with one-line definitions and links to their lessons
+  lists 106 key terms with one-line definitions and links to their lessons
 - **Bookmarks and notes**: in a lesson, `m` bookmarks it and `e` keeps a note
   on it; `m` on the course map lists your bookmarks
+- **Spaced repetition**: every problem you practise joins a review queue.
+  Ones you got wrong, needed a hint for or skipped come back the next day;
+  ones you solve cleanly come back after 3, 7, 16 and then 35 days. The
+  course map shows what's due and `r` starts a review
 - **End-of-module exams**: twelve mixed questions from every lesson in a
   module, with no hints, one try each and an optional time limit; scoring 80 %
   earns the module a ★ on the course map
@@ -97,8 +101,15 @@ no installer and no console window. It draws the same character grid as the
 terminal version with an embedded font, so the layout and controls are
 identical. Progress is saved to `%APPDATA%\ml-academy\progress.json`.
 
+The mouse works too: click modules, lessons, labs, exams and search results to
+open them, click a lab's controls and their ◂ ▸ arrows, scroll with the wheel,
+and click a plot to move its point (k-NN, gradient descent, tangent). The
+terminal app can use the mouse as well: switch it on in the settings (`o`).
+
 Extra keys in the window: `Ctrl` `+` / `Ctrl` `-` / `Ctrl` `0` zoom, `F11`
-full screen, `Ctrl` `V` paste. The zoom, window size and position, and whether it was maximised or
+full screen, `Ctrl` `V` paste. Lab plots — curves, loss charts, scatter points and decision
+regions — are drawn at full pixel resolution with smooth, anti-aliased lines and
+shading, where the terminal uses Braille dots and half blocks. The zoom, window size and position, and whether it was maximised or
 full screen, are remembered in `window.json` next to `progress.json`.
 
 Download it from the repository's *Releases* page; every merge to `master`
@@ -182,9 +193,9 @@ works with the standard Rust toolchain. The same front-end also runs on Linux
 | Module | Topic |
 | --- | --- |
 | 1 | Foundation GCSE Maths Bridge — number, algebra, straight-line graphs, probability, averages |
-| 2 | Higher GCSE & A-Level Core Maths — functions, exponentials/logs, trigonometry, distance, calculus, statistics |
-| 3 | Linear Algebra from Scratch — vectors, dot products, norms, matrices, determinants, eigenvectors |
-| 4 | Classical Machine Learning — the ML workflow, linear and logistic regression, trees, k-NN, k-means |
+| 2 | Higher GCSE & A-Level Core Maths — functions, exponentials/logs, trigonometry, distance, calculus, statistics, distributions and Bayes, entropy and cross-entropy, partial derivatives, gradients and Jacobians |
+| 3 | Linear Algebra from Scratch — vectors, dot products, norms, matrices, determinants, eigenvectors, covariance and PCA, the SVD |
+| 4 | Classical Machine Learning — the ML workflow, linear and logistic regression, trees, k-NN, k-means, cross-validation, precision/recall/F1, ROC and AUC, the bias–variance trade-off, feature scaling, naive Bayes, SVMs, random forests, gradient boosting |
 | 5 | Deep Learning — perceptrons, MLPs, activations, forward/backward propagation, optimizers, regularization, initialisation and batch norm, CNNs, RNNs, tokenisation and embeddings, attention and a transformer block |
 | 6 | Capstone Model Builder — build, train and evaluate three models |
 
@@ -201,10 +212,12 @@ src/progress.rs     JSON progress store (atomic writes, corrupt-file backup)
 src/settings.rs     settings.json: the learner's preferences, shared by both front-ends
 src/curriculum/     course structure and the chapter-file parser
 src/engine/         expression parser, answer validators, linear algebra, statistics, calculus, RNG
-src/ml/             linear regression, logistic regression, MLP + backprop, optimizers, k-NN, k-means, decision tree, datasets,
+src/ml/             linear regression, logistic regression, MLP + backprop, optimizers, k-NN, k-means, decision tree,
+                    naive Bayes, linear SVM, random forest, gradient boosting, metrics (ROC, AUC, k-fold), scaling, datasets,
                     initialisation and batch norm, convolution, RNN, BPE tokeniser, a transformer block trained from scratch
 src/labs/           the 13 interactive sandboxes
 src/ui/             screens shared by both front-ends: course map, lesson reader, practice, exams, settings, widgets
+src/ui/vector.rs    plots recorded as shapes, which the window app paints at full resolution
 src/ui/keymap.rs    key remaps from settings.json; src/ui/shortcuts.rs: every shortcut, for the help
 src/ui/theme.rs     colour schemes (dark, light, high contrast for each front-end) and data colours
 src/gui/            the window front-end: colour scheme, pixel renderer, key mapping, event loop

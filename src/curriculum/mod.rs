@@ -103,6 +103,8 @@ const SOURCES: &[ModuleSource] = &[
             include_str!("../../content/m2_c2_trig_distance.md"),
             include_str!("../../content/m2_c3_calculus.md"),
             include_str!("../../content/m2_c4_probability_statistics.md"),
+            include_str!("../../content/m2_c5_distributions_information.md"),
+            include_str!("../../content/m2_c6_multivariable_calculus.md"),
         ],
     },
     ModuleSource {
@@ -113,6 +115,7 @@ const SOURCES: &[ModuleSource] = &[
             include_str!("../../content/m3_c2_dot_norms.md"),
             include_str!("../../content/m3_c3_matrices.md"),
             include_str!("../../content/m3_c4_transformations_eigen.md"),
+            include_str!("../../content/m3_c5_decompositions.md"),
         ],
     },
     ModuleSource {
@@ -123,6 +126,8 @@ const SOURCES: &[ModuleSource] = &[
             include_str!("../../content/m4_c2_linear_regression.md"),
             include_str!("../../content/m4_c3_logistic_regression.md"),
             include_str!("../../content/m4_c4_trees_knn_kmeans.md"),
+            include_str!("../../content/m4_c5_evaluation.md"),
+            include_str!("../../content/m4_c6_more_models.md"),
         ],
     },
     ModuleSource {
