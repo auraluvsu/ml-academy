@@ -2,13 +2,19 @@
 //! No external ML crates: every gradient here is written out by hand and
 //! verified against numerical differentiation in the unit tests.
 
+pub mod boosting;
 pub mod data;
+pub mod forest;
 pub mod kmeans;
 pub mod knn;
 pub mod linreg;
 pub mod logreg;
+pub mod metrics;
 pub mod mlp;
+pub mod naive_bayes;
 pub mod optim;
+pub mod scale;
+pub mod svm;
 pub mod tree;
 
 /// The logistic sigmoid, written to avoid overflow for large |z|.

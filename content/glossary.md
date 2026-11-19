@@ -77,3 +77,21 @@ covariance | The average product of two centred features: positive when they ris
 principal component analysis | Finding the directions of greatest variance in data (eigenvectors of its covariance matrix) to describe it with fewer numbers. | 3.5.1
 explained variance ratio | The share of a dataset's total variance captured by a principal component: its eigenvalue over the sum of all of them. | 3.5.1
 singular value decomposition | Writing any matrix as U Σ V^T: a rotation, a stretch along the axes by the singular values, and another rotation. | 3.5.2
+k-fold cross-validation | Training k times, each time validating on a different one of k equal folds, and averaging the k scores. | 4.5.1
+data leakage | Information from the validation or test data reaching training, which makes scores look better than they are. | 4.5.1
+confusion matrix | A table counting each combination of actual and predicted class: true and false positives and negatives. | 4.5.2
+precision | Of the examples predicted positive, the fraction that really are: TP / (TP + FP). | 4.5.2
+recall | Of the positive examples, the fraction the model finds: TP / (TP + FN); also the true-positive rate. | 4.5.2
+F1 score | The harmonic mean of precision and recall, 2TP / (2TP + FP + FN): high only when both are. | 4.5.2
+ROC curve | The true-positive rate against the false-positive rate as a classifier's threshold is swept from high to low. | 4.5.3
+AUC | The area under the ROC curve: the chance a random positive scores higher than a random negative. | 4.5.3
+bias-variance trade-off | Flexible models have low bias but high variance and simple ones the reverse; the best test error lies between. | 4.5.4
+learning curve | Training and validation error plotted against the training-set size, showing whether more data would help. | 4.5.4
+standardisation | Rescaling a feature to mean 0 and standard deviation 1: z = (x - mean) / sd. | 4.5.5
+one-hot encoding | Turning a category into one 0/1 column per possible value, so no order is implied. | 4.5.5
+feature engineering | Creating new input features (products, logs, dates, polynomial terms) that make a pattern easier to learn. | 4.5.5
+support vector machine | A classifier that chooses the boundary with the widest margin to the nearest training points. | 4.6.2
+hinge loss | max(0, 1 - y s): zero for points beyond the margin, growing linearly for the rest. | 4.6.2
+bagging | Training models on bootstrap samples of the data and averaging them, which reduces variance. | 4.6.3
+random forest | Many decision trees, each on a bootstrap sample with random features at each split, that vote. | 4.6.3
+gradient boosting | Adding small trees one after another, each fitted to the negative gradient of the loss (the residuals). | 4.6.4

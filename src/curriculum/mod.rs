@@ -126,6 +126,8 @@ const SOURCES: &[ModuleSource] = &[
             include_str!("../../content/m4_c2_linear_regression.md"),
             include_str!("../../content/m4_c3_logistic_regression.md"),
             include_str!("../../content/m4_c4_trees_knn_kmeans.md"),
+            include_str!("../../content/m4_c5_evaluation.md"),
+            include_str!("../../content/m4_c6_more_models.md"),
         ],
     },
     ModuleSource {
