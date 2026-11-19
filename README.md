@@ -79,7 +79,9 @@ terminal version with an embedded font, so the layout and controls are
 identical. Progress is saved to `%APPDATA%\ml-academy\progress.json`.
 
 Extra keys in the window: `Ctrl` `+` / `Ctrl` `-` / `Ctrl` `0` zoom, `F11`
-full screen, `Ctrl` `V` paste. The zoom, window size and position, and whether it was maximised or
+full screen, `Ctrl` `V` paste. Lab plots — curves, loss charts, scatter points and decision
+regions — are drawn at full pixel resolution with smooth, anti-aliased lines and
+shading, where the terminal uses Braille dots and half blocks. The zoom, window size and position, and whether it was maximised or
 full screen, are remembered in `window.json` next to `progress.json`.
 
 Download it from the repository's *Releases* page; every merge to `master`
@@ -159,6 +161,7 @@ src/engine/         expression parser, answer validators, linear algebra, statis
 src/ml/             linear regression, logistic regression, MLP + backprop, optimizers, k-NN, k-means, decision tree, datasets
 src/labs/           the 13 interactive sandboxes
 src/ui/             screens shared by both front-ends: course map, lesson reader, practice, exams, settings, widgets
+src/ui/vector.rs    plots recorded as shapes, which the window app paints at full resolution
 src/ui/theme.rs     colour schemes (dark, light, high contrast for each front-end) and data colours
 src/gui/            the window front-end: colour scheme, pixel renderer, key mapping, event loop
 assets/fonts/       Adwaita Mono (SIL Open Font License), embedded in the window front-end

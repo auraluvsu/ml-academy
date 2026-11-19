@@ -8,7 +8,6 @@ use ratatui::crossterm::event::KeyEvent;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::text::Line;
-use ratatui::widgets::canvas::Line as CanvasLine;
 
 pub struct VectorLab {
     params: Params,
@@ -53,8 +52,8 @@ impl Lab for VectorLab {
         let c = canvas(" vectors from the origin ".into(), xr, yr, |ctx| {
             widgets::draw_axes(ctx, xr, yr);
             // the parallelogram: b drawn from the tip of a, and a from the tip of b
-            ctx.draw(&CanvasLine { x1: a[0], y1: a[1], x2: sum[0], y2: sum[1], color: Color::DarkGray });
-            ctx.draw(&CanvasLine { x1: b[0], y1: b[1], x2: sum[0], y2: sum[1], color: Color::DarkGray });
+            widgets::line(ctx, (a[0], a[1]), (sum[0], sum[1]), Color::DarkGray);
+            widgets::line(ctx, (b[0], b[1]), (sum[0], sum[1]), Color::DarkGray);
             ctx.layer();
             widgets::arrow(ctx, (0.0, 0.0), (ka[0], ka[1]), Color::Yellow, "k·a");
             widgets::arrow(ctx, (0.0, 0.0), (sum[0], sum[1]), Color::LightGreen, "a+b");

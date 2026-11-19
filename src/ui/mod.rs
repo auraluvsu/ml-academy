@@ -12,6 +12,7 @@ pub mod settings;
 mod snapshots;
 pub mod stats;
 pub mod theme;
+pub mod vector;
 pub mod widgets;
 
 use crate::curriculum::Course;
@@ -317,6 +318,7 @@ impl App {
     }
 
     pub fn draw(&mut self, f: &mut Frame) {
+        vector::begin_frame();
         self.draw_screen(f);
         // light and high-contrast themes get exact colours in a terminal too
         theme::recolor(f.buffer_mut());
