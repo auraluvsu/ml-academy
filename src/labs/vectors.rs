@@ -35,6 +35,10 @@ impl VectorLab {
 }
 
 impl Lab for VectorLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         self.params.handle_key(key);
         let (a, b, _) = self.vectors();

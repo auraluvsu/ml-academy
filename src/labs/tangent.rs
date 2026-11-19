@@ -57,6 +57,10 @@ impl TangentLab {
 }
 
 impl Lab for TangentLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         self.params.handle_key(key);
         let (which, x, h) = self.state();
@@ -92,6 +96,9 @@ impl Lab for TangentLab {
             }
         });
         frame.render_widget(c, main);
+        // click on the plot to move the point P there
+        let plot = ratatui::widgets::Block::bordered().inner(main);
+        crate::ui::hits::add(plot, crate::ui::hits::Click::Plot { rect: plot, xr, yr });
 
         let info: Vec<Line> = vec![
             note("Secant slope = rise ÷ run"),
@@ -117,6 +124,10 @@ impl Lab for TangentLab {
             ),
         ];
         widgets::side_panel(frame, side, &self.params, info, &self.missions());
+    }
+
+    fn on_plot_click(&mut self, x: f64, _y: f64) -> bool {
+        self.params.set_snapped("x", x)
     }
 
     fn missions(&self) -> Vec<Mission> {

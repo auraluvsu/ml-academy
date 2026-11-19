@@ -137,6 +137,24 @@ impl Params {
         }
     }
 
+    /// Set a parameter from a pointer position: snapped to its step (or a
+    /// whole number) and kept in range. Returns whether it changed.
+    pub fn set_snapped(&mut self, key: &str, value: f64) -> bool {
+        let Some(p) = self.items.iter_mut().find(|p| p.key == key) else { return false };
+        if !value.is_finite() {
+            return false;
+        }
+        let snapped = match p.kind {
+            Kind::Float { step, .. } => (value / step).round() * step,
+            Kind::Int | Kind::Choice(_) => value.round(),
+            Kind::Log => value,
+        }
+        .clamp(p.min, p.max);
+        let changed = (snapped - p.value).abs() > 1e-12;
+        p.value = snapped;
+        changed
+    }
+
     /// Handle ↑/↓ (select) and ←/→ (adjust). Returns the key of a changed parameter.
     pub fn handle_key(&mut self, key: KeyEvent) -> Option<&'static str> {
         if self.items.is_empty() {
@@ -196,7 +214,25 @@ impl Params {
             })
             .collect();
         let block = Block::bordered().title(" Controls  ↑↓ select · ←→ change ").border_style(theme::dim());
+        let inner = block.inner(area);
         f.render_widget(Paragraph::new(lines).block(block), area);
+        // click a control to select it, and its ◂ ▸ to change it
+        use super::hits::{self, Click};
+        for (i, p) in self.items.iter().enumerate() {
+            let y = inner.y + i as u16;
+            if y >= inner.bottom() {
+                break;
+            }
+            hits::add(Rect::new(inner.x, y, inner.width, 1), Click::Control { index: i, keys: Vec::new() });
+            let label_w = inner_w.saturating_sub(p.display().chars().count() + 7) as u16;
+            let value_w = p.display().chars().count() as u16;
+            let left = inner.x + 2 + label_w;
+            let right = left + 3 + value_w;
+            for (x, w, code) in [(left, 3, KeyCode::Left), (right, 2, KeyCode::Right)] {
+                let keys = vec![KeyEvent::from(code)];
+                hits::add(Rect::new(x, y, w, 1).intersection(inner), Click::Control { index: i, keys });
+            }
+        }
     }
 }
 

@@ -85,6 +85,10 @@ fn outline(ctx: &mut Context, m: Option<&Matrix>, color: Color) {
 }
 
 impl Lab for TransformLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         if key.code == KeyCode::Char('p') {
             self.preset = (self.preset + 1) % PRESETS.len();
