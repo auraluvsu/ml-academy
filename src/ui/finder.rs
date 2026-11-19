@@ -260,7 +260,8 @@ mod tests {
         let mut app = app("finder-glossary");
         app.on_key(key(KeyCode::Char('g')));
         let s = screen(&mut app, 100, 30);
-        assert!(s.contains("Glossary") && s.contains("63 results") && s.contains("activation function"), "{s}");
+        let terms = crate::curriculum::glossary::load(&app.course).unwrap().len();
+        assert!(s.contains("Glossary") && s.contains(&format!("{terms} results")) && s.contains("activation function"), "{s}");
         typed(&mut app, "softmax");
         let s = screen(&mut app, 100, 30);
         assert!(s.contains("1 result") && s.contains("→ 5.2.2"), "{s}");

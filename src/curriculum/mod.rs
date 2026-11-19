@@ -133,6 +133,7 @@ const SOURCES: &[ModuleSource] = &[
             include_str!("../../content/m5_c2_activations.md"),
             include_str!("../../content/m5_c3_forward_backprop.md"),
             include_str!("../../content/m5_c4_optimizers_regularization.md"),
+            include_str!("../../content/m5_c5_modern_deep_learning.md"),
         ],
     },
     ModuleSource {
@@ -207,7 +208,8 @@ mod tests {
         let c = course();
         assert_eq!(c.modules.len(), 6);
         for m in &c.modules[..5] {
-            assert_eq!(m.chapters.len(), 4, "module {} should have 4 chapters", m.number);
+            // the four core chapters, plus any added later at the end
+            assert!(m.chapters.len() >= 4, "module {} should have at least 4 chapters", m.number);
         }
         assert!(c.total_lessons() >= 46, "only {} lessons", c.total_lessons());
     }

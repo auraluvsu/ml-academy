@@ -64,3 +64,15 @@ momentum | An optimiser that keeps a running average of past gradients to roll t
 Adam | An optimiser combining momentum with a per-parameter step size. | 5.4.1
 regularization | Anything that discourages overfitting, such as weight decay or dropout. | 5.4.2
 dropout | Randomly switching off neurons during training so the network can't rely on any one. | 5.4.2
+He initialisation | Random initial weights with variance 2/fan-in, which keeps a signal's size steady through ReLU layers. | 5.5.1
+batch normalisation | Re-centring and re-scaling each feature inside a network with its mini-batch mean and variance, then a learned scale and shift. | 5.5.1
+convolution | Sliding a small kernel of weights across an image, taking a weighted sum of the pixels under it at each position. | 5.5.2
+kernel | The small grid of shared weights a convolution slides across its input; also called a filter. | 5.5.2
+max pooling | Keeping only the largest value in each small window of a feature map, shrinking it. | 5.5.2
+recurrent neural network | A network that reads a sequence step by step, carrying a hidden state forward with the same weights each step. | 5.5.3
+vanishing gradients | Gradients that shrink towards zero as they pass back through many layers or time steps, so early ones barely learn. | 5.5.3
+byte-pair encoding | A tokeniser that starts from characters and repeatedly merges the most frequent adjacent pair into a new token. | 5.5.4
+embedding | A learned vector of numbers for each token, placing tokens used in similar ways close together. | 5.5.4
+attention | Letting each position take a weighted average of every position's value, weighted by how well its key matches the query. | 5.5.5
+transformer | A network built from blocks of self-attention and position-wise MLPs, with residual connections. | 5.5.5
+positional embedding | A vector added to each token's embedding to tell attention where in the sequence it is. | 5.5.5
