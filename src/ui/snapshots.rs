@@ -29,6 +29,8 @@ const SCREENS: &[(&str, &str, &str)] = &[
     ("search", "", "/,gradient descent"),
     ("glossary", "", "g"),
     ("bookmarks", "", "m"),
+    ("settings", "", "o"),
+    ("settings-light", "", "o,right"),
 ];
 
 fn dir() -> PathBuf {

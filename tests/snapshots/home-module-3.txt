@@ -1,6 +1,6 @@
 
  ML ACADEMY   from GCSE maths to neural networks, built from scratch
- Read, practise, experiment.   / search · g glossary · m bookmarks · s stats
+ Read, practise, experiment.   / search · g glossary · m bookmarks · s stats · o settings
 ┌ Modules ─────────────────────────────────┐┌ Module 3 · Linear Algebra from Scratch ──────────────────────────────────┐
 │ 1 Foundation GCSE Maths Bridge     0%    ││Vectors, dot products, matrices, transformations and eigenvectors — the   │
 │ 2 Higher GCSE & A-Level Core Mat   0%    ││language data is written in.                                              │

@@ -21,6 +21,8 @@ executable. There are two front-ends over the same course:
   on it; `m` on the course map lists your bookmarks
 - **Statistics**: `s` on the course map shows your streak, time spent,
   problems solved per day, accuracy by module and the lessons to revisit
+- **Themes**: `o` on the course map opens the settings, where you can switch
+  between dark, light and high-contrast colours in both apps
 - **Three capstone models in pure Rust**: a linear regressor, a logistic
   classifier and a multi-layer perceptron with hand-written backpropagation
 
@@ -56,7 +58,11 @@ in your home folder (Documents on Windows), copy that file across, and press
 `i` there to merge it in.
 
 Progress is saved to `~/.local/share/ml-academy/progress.json`
-(`ML_ACADEMY_DATA_DIR` overrides the directory). Each save merges in
+(`ML_ACADEMY_DATA_DIR` overrides the directory), and settings such as the
+theme to `settings.json` beside it. In the dark theme the terminal app uses
+your terminal's own colours; the light and high-contrast themes set every
+colour themselves, so they look the same in any terminal (best with 24-bit
+colour). Each save merges in
 whatever is already on disk, so the terminal and window apps can be open at
 the same time without losing each other's progress. Resetting, or finding the
 file unreadable, first copies it to `progress.json.<unix-time>.bak` beside it;
@@ -144,11 +150,13 @@ src/main.rs         terminal entry point: argument handling, terminal set-up and
 src/bin/ml-academy-gui.rs   window entry point (feature "gui")
 src/cli.rs          --outline, --progress, --selftest, --reset-progress
 src/progress.rs     JSON progress store (atomic writes, corrupt-file backup)
+src/settings.rs     settings.json: the learner's preferences, shared by both front-ends
 src/curriculum/     course structure and the chapter-file parser
 src/engine/         expression parser, answer validators, linear algebra, statistics, calculus, RNG
 src/ml/             linear regression, logistic regression, MLP + backprop, optimizers, k-NN, k-means, decision tree, datasets
 src/labs/           the 13 interactive sandboxes
-src/ui/             screens shared by both front-ends: course map, lesson reader, practice, widgets
+src/ui/             screens shared by both front-ends: course map, lesson reader, practice, settings, widgets
+src/ui/theme.rs     colour schemes (dark, light, high contrast for each front-end) and data colours
 src/gui/            the window front-end: colour scheme, pixel renderer, key mapping, event loop
 assets/fonts/       Adwaita Mono (SIL Open Font License), embedded in the window front-end
 assets/windows/     icon and version resources for the .exe

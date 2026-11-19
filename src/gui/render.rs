@@ -141,7 +141,8 @@ pub fn grid_size(fonts: &Fonts, width: usize, height: usize, pad: usize) -> (u16
 
 /// Paint the whole buffer with the grid's top-left corner at `offset`.
 pub fn paint(buf: &Buffer, fonts: &mut Fonts, frame: &mut Frame, offset: (usize, usize)) {
-    frame.pixels.fill(palette::pack(palette::CHARCOAL));
+    let page = palette::background();
+    frame.pixels.fill(palette::pack(page));
     let (cw, ch) = (fonts.cell_w as i32, fonts.cell_h as i32);
     let area = buf.area;
     let origin = |x: u16, y: u16| (offset.0 as i32 + x as i32 * cw, offset.1 as i32 + y as i32 * ch);
@@ -163,7 +164,7 @@ pub fn paint(buf: &Buffer, fonts: &mut Fonts, frame: &mut Frame, offset: (usize,
     for y in 0..area.height {
         for x in 0..area.width {
             let (_, bg) = colours(x, y);
-            if bg != palette::CHARCOAL {
+            if bg != page {
                 let (px, py) = origin(x, y);
                 frame.fill_rect(px, py, cw, ch, bg);
             }
