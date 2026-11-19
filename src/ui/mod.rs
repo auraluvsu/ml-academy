@@ -4,10 +4,12 @@ pub mod clipboard;
 pub mod exam;
 pub mod finder;
 pub mod home;
+pub mod keymap;
 pub mod lesson;
 pub mod markdown;
 pub mod practice;
 pub mod settings;
+pub mod shortcuts;
 #[cfg(test)]
 mod snapshots;
 pub mod stats;
@@ -47,6 +49,8 @@ pub enum Action {
     Help,
     ExportProgress,
     ImportProgress,
+    /// Read `settings.json` again (after editing it by hand).
+    ReloadSettings,
 }
 
 enum Screen {
@@ -65,7 +69,8 @@ pub struct App {
     home: home::Home,
     stack: Vec<Screen>,
     toast: Option<(String, Instant)>,
-    show_help: bool,
+    /// The help overlay, if open, and how far it is scrolled.
+    help: Option<u16>,
     pub quit: bool,
     total_missions: usize,
     /// The file the course map's export and import keys use.
@@ -73,6 +78,8 @@ pub struct App {
     activity: Activity,
     /// Preferences from `settings.json`, beside the progress file.
     pub settings: crate::settings::SettingsFile,
+    /// Key remaps from the settings.
+    keymap: keymap::Keymap,
 }
 
 /// Active time not yet written to the store.
@@ -101,11 +108,12 @@ impl App {
             home,
             stack: Vec::new(),
             toast,
-            show_help: false,
+            help: None,
             quit: false,
             total_missions: labs::total_missions(),
             transfer_path: crate::progress::transfer_path(),
             activity: Activity { last_key: Instant::now(), unsaved: 0.0 },
+            keymap: keymap::Keymap::from_settings(&settings.settings.keys),
             settings,
         }
     }
@@ -116,6 +124,18 @@ impl App {
 
     /// Text pasted into the app (from the terminal or the window's
     /// clipboard) goes to whatever is being typed into on the current screen.
+    /// Whether the current screen is taking typed text (an answer, a
+    /// search or a note), so plain letters mustn't be remapped.
+    fn typing(&self) -> bool {
+        match self.stack.last() {
+            Some(Screen::Practice(view)) => view.typing(),
+            Some(Screen::Exam(view)) => view.typing(),
+            Some(Screen::Lesson(view)) => view.typing(),
+            Some(Screen::Finder(_)) => true,
+            _ => false,
+        }
+    }
+
     pub fn paste(&mut self, text: &str) {
         self.note_activity();
         match self.stack.last_mut() {
@@ -160,8 +180,20 @@ impl App {
             self.quit = true;
             return;
         }
-        if self.show_help {
-            self.show_help = false;
+        let key = self.keymap.apply(key, self.typing());
+        if let Some(scroll) = self.help.as_mut() {
+            // the help scrolls; anything else closes it
+            match key.code {
+                KeyCode::Down | KeyCode::Char('j') => *scroll = scroll.saturating_add(1),
+                KeyCode::Up | KeyCode::Char('k') => *scroll = scroll.saturating_sub(1),
+                KeyCode::PageDown | KeyCode::Char(' ') => *scroll = scroll.saturating_add(10),
+                KeyCode::PageUp => *scroll = scroll.saturating_sub(10),
+                _ => self.help = None,
+            }
+            return;
+        }
+        if key.code == KeyCode::F(1) {
+            self.help = Some(0);
             return;
         }
         let action = match self.stack.last_mut() {
@@ -216,7 +248,19 @@ impl App {
             Action::OpenSettings => self.stack.push(Screen::Settings(settings::SettingsView::new())),
             Action::None => {}
             Action::Quit => self.quit = true,
-            Action::Help => self.show_help = true,
+            Action::Help => self.help = Some(0),
+            Action::ReloadSettings => {
+                let path = self.settings.path.clone();
+                self.settings = crate::settings::SettingsFile::load(path);
+                theme::set_theme(self.settings.settings.theme);
+                self.keymap = keymap::Keymap::from_settings(&self.settings.settings.keys);
+                let problems = self.keymap.problems.len();
+                self.toast(match (&self.settings.load_error, problems) {
+                    (Some(e), _) => e.clone(),
+                    (None, 0) => format!("Settings reloaded · {} key remap(s)", self.keymap.entries().count()),
+                    (None, n) => format!("Settings reloaded · {n} key remap(s) ignored, see settings"),
+                });
+            }
             Action::ExportProgress => {
                 let path = self.transfer_path.clone();
                 match self.store.export_to(&path) {
@@ -364,7 +408,7 @@ impl App {
                 f.render_widget(Paragraph::new(Span::styled(keys, theme::dim())), foot);
             }
         }
-        if self.show_help {
+        if self.help.is_some() {
             self.draw_help(f, area);
         }
         if let Some((text, _)) = &self.toast {
@@ -381,36 +425,80 @@ impl App {
         }
     }
 
-    fn draw_help(&self, f: &mut Frame, area: Rect) {
-        let (title, text) = match self.stack.last() {
+    /// The help for the current screen: its shortcuts first, then the
+    /// learner's own key remaps, then how the course works.
+    fn help_text(&self) -> (String, String) {
+        use shortcuts::*;
+        let mut text = String::new();
+        let title = match self.stack.last() {
             Some(Screen::Lab { id, .. }) => {
                 let info = labs::info(id).expect("lab is registered");
-                (
-                    format!(" {} — guide ", info.title),
-                    format!(
-                        "{}\n\n## Keys\n- ↑/↓ choose a control, ←/→ change it (Shift = bigger steps)\n- {}\n- Esc returns to the course. Missions are saved automatically.",
-                        theme::localize(info.guide),
-                        if info.keys.is_empty() { "this lab has no extra keys" } else { info.keys }
-                    ),
-                )
+                text.push_str(&theme::localize(info.guide));
+                text.push_str("\n\n");
+                text.push_str(&markdown(&LAB));
+                if !info.keys.is_empty() {
+                    text.push_str(&format!("- {}\n", info.keys));
+                }
+                format!(" {} — guide and keys ", info.title)
             }
-            _ => (
-                " ML Academy — help ".to_string(),
-                HELP.replace("~/.local/share/ml-academy/progress.json", &self.store.path.display().to_string()),
-            ),
+            screen => {
+                let section = match screen {
+                    None => &COURSE_MAP,
+                    Some(Screen::Lesson(_)) => &LESSON,
+                    Some(Screen::Practice(_)) => &PRACTICE,
+                    Some(Screen::Exam(_)) => &EXAM,
+                    Some(Screen::Finder(_)) => &FINDER,
+                    Some(Screen::Stats(_)) => &STATS,
+                    Some(Screen::Settings(_)) => &SETTINGS,
+                    Some(Screen::Lab { .. }) => unreachable!("handled above"),
+                };
+                text.push_str(&markdown(section));
+                format!(" Keys — {} ", section.title)
+            }
         };
+        text.push('\n');
+        text.push_str(&markdown(&EVERYWHERE));
+        if theme::skin() == theme::Skin::Jade {
+            text.push('\n');
+            text.push_str(&markdown(&WINDOW));
+        }
+        text.push_str("\n## Your keys\n");
+        if self.keymap.is_empty() {
+            text.push_str("Any key can be made to act as another, e.g. to avoid F-keys hidden behind Fn or to add your own vim-style keys. Add a `keys` section to `SETTINGS_PATH`, such as `\"keys\": { \"alt+s\": \"f2\", \"ctrl+d\": \"pgdn\" }`, then press `r` on the settings screen (`o`). Remapped letters still type normally in answers, searches and notes.\n");
+        } else {
+            for (from, to) in self.keymap.entries() {
+                text.push_str(&format!("- `{}` acts as `{}`\n", keymap::name(from), keymap::name(to)));
+            }
+            text.push_str(
+                "\nThese come from `SETTINGS_PATH`. Remapped letters still type normally in answers, searches and notes.\n",
+            );
+        }
+        for problem in &self.keymap.problems {
+            text.push_str(&format!("- ignored: {problem}\n"));
+        }
+        text.push('\n');
+        text.push_str(HELP);
+        let text = text
+            .replace("~/.local/share/ml-academy/progress.json", &self.store.path.display().to_string())
+            .replace("SETTINGS_PATH", &self.settings.path.display().to_string());
+        (title, text)
+    }
+
+    fn draw_help(&mut self, f: &mut Frame, area: Rect) {
+        let (title, text) = self.help_text();
         let w = area.width.saturating_sub(8).min(92);
         let h = area.height.saturating_sub(4);
         let rect = Rect::new(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h);
         f.render_widget(Clear, rect);
         let lines = markdown::render(&text, w.saturating_sub(4) as usize);
+        let max_scroll = (lines.len() as u16).saturating_sub(h.saturating_sub(2));
+        let scroll = self.help.unwrap_or(0).min(max_scroll);
+        self.help = Some(scroll);
+        let hint = if max_scroll > 0 { " ↑/↓ PgUp/PgDn scroll · any other key closes " } else { " press any key to close " };
         f.render_widget(
-            Paragraph::new(lines).block(
-                Block::bordered()
-                    .title(title)
-                    .title_bottom(" press any key to close ")
-                    .border_style(Style::new().fg(theme::HEADING)),
-            ),
+            Paragraph::new(lines)
+                .scroll((scroll, 0))
+                .block(Block::bordered().title(title).title_bottom(hint).border_style(Style::new().fg(theme::HEADING))),
             rect,
         );
     }
@@ -423,28 +511,9 @@ ML Academy takes you from GCSE maths to neural networks in six modules. Each mod
 - A lesson is marked complete once you have read it to the end and solved at least 80% of its problems.
 - Every problem checks your answer instantly, offers hints, and shows a worked solution.
 - Labs have missions — small goals that prove you understand what the controls do.
+- The last entry in each module is its exam: twelve questions from all of its lessons, with no hints and one try each. Score 80% to earn the module a ★.
 - Progress is saved automatically to `~/.local/share/ml-academy/progress.json`, and settings to `settings.json` beside it.
-
-## Keys — course map
-- `/` search every lesson and practice question, `g` the glossary of key terms, `m` your bookmarks (all open the lesson you pick), `s` your statistics
-- `o` settings: choose a dark, light or high-contrast theme (saved in `settings.json` beside your progress)
-- ↑/↓ move, →/Enter open, ← back to the module list
-- `c` continue where you left off, `?` this help, `q` quit
-- `x` export your progress to `ml-academy-progress.json` in your home folder (Documents on Windows); `i` merges that file back in — copy it between computers, or between the terminal and window apps
-
-## Keys — lessons
-- ↑/↓ or j/k scroll, Space/PgDn page down, PgUp page up, g/G top/bottom
-- `p` practise, `n`/`b` next/previous lesson, 1–9 open a linked lab, Esc back
-- `y` copies the lesson's code and diagrams; after a problem, `y` copies its worked solution
-- Paste into an answer with your terminal's paste (Ctrl+Shift+V or Cmd+V), or Ctrl+V in the window app
-
-## End-of-module exams
-The last entry in each module is its exam: twelve questions drawn from all of the module's lessons, with no hints, one try each and an optional time limit (`t` before you start). Score 80% or more to pass and the module gets a ★ on the course map. Afterwards, every question is shown with your answer, the correct one and the worked solution; `o` opens its lesson and `r` draws a new exam.
-
-## Keys — practice
-- Type your answer and press Enter. Fractions (`3/4`), decimals and sums (`2*3+1`) all work.
-- Tab shows a hint (each hint costs a quarter of that problem's mark, down to a quarter), F2 reveals the worked solution (the problem then counts as unsolved), Ctrl+N skips
-- PgUp/PgDn scroll the feedback, Esc leaves practice
+- Paste into an answer with your terminal's paste (Ctrl+Shift+V or Cmd+V), or Ctrl+V in the window app.
 
 ## Typing maths
 Use `^` for powers (`x^2`), `sqrt(2)`, `pi`, `e`, and `*` or nothing for multiplication (`3x`). Vectors are comma-separated, `(3, -1)`; matrices go row by row with `;` between rows, `1, 2; 3, 4`. Sets go in braces, `{2, 3}`, and intervals in brackets, `[0, 1)` (type `inf` for ∞).";
@@ -758,6 +827,103 @@ mod tests {
         let size = std::env::var("SIZE").unwrap_or_else(|_| "120x36".into());
         let (w, h) = size.split_once('x').map(|(w, h)| (w.parse().unwrap(), h.parse().unwrap())).unwrap();
         println!("{}", screen(&mut app, w, h));
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    fn with_keys(app: &mut App, keys: &[(&str, &str)]) {
+        app.settings.settings.keys = keys.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        app.settings.save().unwrap();
+        app.apply(Action::ReloadSettings);
+    }
+
+    #[test]
+    fn remapped_keys_act_everywhere_but_never_eat_typed_letters() {
+        let mut app = app("remap");
+        with_keys(&mut app, &[("alt+s", "f2"), ("j", "down"), ("l", "right")]);
+        assert!(screen(&mut app, 120, 36).contains("3 key remap(s)"));
+
+        // on the course map, j and l are remapped (as they are built in anyway)
+        // and still move; in practice, j types j and alt+s reveals the solution
+        let lesson = app.course.lessons().next().unwrap().id.clone();
+        app.apply(Action::OpenPractice(lesson));
+        type_text(&mut app, "j");
+        assert!(screen(&mut app, 120, 36).contains("› j"), "j went into the answer");
+        app.on_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::ALT));
+        assert!(screen(&mut app, 120, 36).contains("Worked solution"), "alt+s acted as F2");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn a_remap_can_stand_in_for_a_hidden_function_key() {
+        let mut app = app("remap-f1");
+        with_keys(&mut app, &[("ctrl+h", "f1")]);
+        let lesson = app.course.lessons().next().unwrap().id.clone();
+        app.apply(Action::OpenPractice(lesson));
+        app.on_key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::CONTROL));
+        let s = screen(&mut app, 120, 40);
+        assert!(s.contains("Keys — practice"), "{s}");
+        assert!(s.contains("Ctrl+h acts as F1"), "the help lists your remaps: {s}");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn bad_remaps_are_reported_not_fatal() {
+        let mut app = app("remap-bad");
+        with_keys(&mut app, &[("hyper+x", "f2"), ("ctrl+d", "pgdn")]);
+        assert!(screen(&mut app, 120, 36).contains("1 key remap(s) ignored"));
+        app.apply(Action::OpenSettings);
+        let s = screen(&mut app, 120, 36);
+        assert!(s.contains("Ctrl+d acts as PgDn") && s.contains("ignored"), "{s}");
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn help_lists_the_keys_of_the_screen_you_are_on() {
+        let mut app = app("help-screens");
+        let lesson = app.course.lessons().next().unwrap().id.clone();
+        let screens: [(Action, &str, &str); 9] = [
+            (Action::None, "Keys — course map", "export your progress"),
+            (Action::OpenLesson(lesson.clone()), "Keys — lessons", "write a note"),
+            (Action::OpenPractice(lesson), "Keys — practice", "reveal the worked solution"),
+            (Action::OpenExam(0), "Keys — exams", "time limit"),
+            (Action::OpenSearch, "Keys — search", "filter the list"),
+            (Action::OpenStats, "Keys — statistics", "lesson to revisit"),
+            (Action::OpenSettings, "Keys — settings", "change it"),
+            (Action::OpenLab("descent".into()), "guide and keys", "choose a control"),
+            (Action::OpenBookmarks, "Keys — search", "Enter"),
+        ];
+        for (open, title, mention) in screens {
+            app.stack.clear();
+            app.apply(open);
+            app.on_key(key(KeyCode::F(1)));
+            let s = screen(&mut app, 120, 50);
+            assert!(s.contains(title) && s.contains(mention), "{title}: {s}");
+            assert!(s.contains("Keys — everywhere"), "{title}");
+            app.on_key(key(KeyCode::Esc));
+            assert!(app.help.is_none());
+        }
+        let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
+    }
+
+    #[test]
+    fn long_help_scrolls_and_other_keys_close_it() {
+        let mut app = app("help-scroll");
+        app.on_key(key(KeyCode::Char('?')));
+        let top = screen(&mut app, 100, 24);
+        assert!(top.contains("Keys — course map") && top.contains("scroll"), "{top}");
+        app.on_key(key(KeyCode::PageDown));
+        app.on_key(key(KeyCode::PageDown));
+        let lower = screen(&mut app, 100, 24);
+        assert_ne!(top, lower);
+        assert!(app.help.is_some(), "scrolling keeps it open");
+        for _ in 0..50 {
+            app.on_key(key(KeyCode::PageDown));
+        }
+        let _ = screen(&mut app, 100, 24); // clamps the scroll to the end
+        assert!(screen(&mut app, 100, 24).contains("Typing maths"));
+        app.on_key(key(KeyCode::Char('x')));
+        assert!(app.help.is_none());
+        assert!(app.stack.is_empty(), "the closing key did nothing else");
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
     }
 

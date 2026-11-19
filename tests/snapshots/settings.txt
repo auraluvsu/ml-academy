@@ -7,11 +7,11 @@
 │     Light text on a dark background. In a terminal,      ││ Body text with emphasis and code.                        │
 │     your terminal's own colours.                         ││ Hints and keys are dimmed.                               │
 │                                                          ││                                                          │
-│                                                          ││ ✔ Correct   ✘ Not quite                                  │
-│                                                          ││ ⚗ Lab · Gradient Descent Playground                      │
-│                                                          ││  Selected    Highlighted                                 │
-│                                                          ││                                                          │
-│                                                          ││ Classes   ● ▲ ■ ◆ ★ ▼                                    │
+│   Keys                                                   ││ ✔ Correct   ✘ Not quite                                  │
+│     No remaps. To add some, edit settings.json, e.g.     ││ ⚗ Lab · Gradient Descent Playground                      │
+│     "keys": { "alt+s": "f2", "ctrl+d": "pgdn" }          ││  Selected    Highlighted                                 │
+│     makes Alt+S act as F2 and Ctrl+D as PgDn.            ││                                                          │
+│     Then press r here to load them.                      ││ Classes   ● ▲ ■ ◆ ★ ▼                                    │
 │                                                          ││ Regions   ● ▲ ■ ◆ ★ ▼                                    │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
@@ -33,4 +33,4 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 └──────────────────────────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
- ↑/↓ choose · ←/→ change · Esc back · ? help
+ ↑/↓ choose · ←/→ change · r reload settings.json · Esc back · ? all keys
