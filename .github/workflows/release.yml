@@ -105,6 +105,14 @@ jobs:
           cd release
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
+      - name: Fill in the package definitions
+        # AUR, RPM (COPR), Scoop, winget and Flatpak files for this version,
+        # ready to submit (see packaging/README.md); not part of SHA256SUMS
+        env:
+          PACKAGE_REF: HEAD
+        run: |
+          ./scripts/package-manifests.sh "$VERSION" release/SHA256SUMS "packaging-$VERSION"
+          tar -czf "release/ml-academy-$VERSION-packaging.tar.gz" "packaging-$VERSION"
       - name: Write the release notes
         run: ./scripts/release-notes.sh "$TAG" "$GITHUB_SHA" > notes.md
       - name: Publish

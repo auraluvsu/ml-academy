@@ -1,0 +1,35 @@
+# Flatpak manifest for the window app, built from source as Flathub requires.
+# Before building, generate cargo-sources.json from Cargo.lock with
+# flatpak-cargo-generator (see packaging/README.md).
+id: io.github.auraluvsu.maths
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: ml-academy-gui
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/ml-academy/cargo
+modules:
+  - name: ml-academy
+    buildsystem: simple
+    build-commands:
+      - cargo --offline build --release --features gui --bin ml-academy-gui
+      - install -Dm755 target/release/ml-academy-gui /app/bin/ml-academy-gui
+      - install -Dm644 assets/linux/ml-academy.desktop /app/share/applications/io.github.auraluvsu.maths.desktop
+      - desktop-file-edit --set-icon=io.github.auraluvsu.maths /app/share/applications/io.github.auraluvsu.maths.desktop
+      - install -Dm644 assets/icons/ml-academy-256.png /app/share/icons/hicolor/256x256/apps/io.github.auraluvsu.maths.png
+      - install -Dm644 assets/icons/ml-academy-512.png /app/share/icons/hicolor/512x512/apps/io.github.auraluvsu.maths.png
+      - install -Dm644 assets/linux/io.github.auraluvsu.maths.metainfo.xml /app/share/metainfo/io.github.auraluvsu.maths.metainfo.xml
+    sources:
+      - type: git
+        url: https://github.com/auraluvsu/maths.git
+        tag: v@VERSION@
+      - cargo-sources.json

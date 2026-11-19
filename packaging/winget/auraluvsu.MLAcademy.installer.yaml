@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: auraluvsu.MLAcademy
+PackageVersion: @VERSION@
+InstallerType: portable
+Commands:
+- ml-academy
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/auraluvsu/maths/releases/download/v@VERSION@/ml-academy-@VERSION@-windows-x86_64.exe
+  InstallerSha256: @SHA256_EXE_UPPER@
+ManifestType: installer
+ManifestVersion: 1.6.0

@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: auraluvsu.MLAcademy
+PackageVersion: @VERSION@
+PackageLocale: en-GB
+Publisher: auraluvsu
+PublisherUrl: https://github.com/auraluvsu
+PackageName: ML Academy
+PackageUrl: https://github.com/auraluvsu/maths
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/auraluvsu/maths/blob/v@VERSION@/LICENSE
+ShortDescription: A self-paced course from GCSE maths to neural networks, built from scratch.
+Description: |-
+  ML Academy takes you from foundation GCSE maths to building and training neural networks from scratch:
+  lessons with worked examples, practice problems with instant feedback, interactive labs, end-of-module
+  exams and spaced repetition. Everything runs offline in one small program.
+Tags:
+- education
+- maths
+- machine-learning
+- neural-networks
+- course
+ReleaseNotesUrl: https://github.com/auraluvsu/maths/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
