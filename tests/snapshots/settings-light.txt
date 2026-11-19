@@ -7,17 +7,17 @@
 │     Dark text on a light background, for bright rooms    ││ Body text with emphasis and code.                        │
 │     and printed-page habits.                             ││ Hints and keys are dimmed.                               │
 │                                                          ││                                                          │
-│   Keys                                                   ││ ✔ Correct   ✘ Not quite                                  │
-│     No remaps. To add some, edit settings.json, e.g.     ││ ⚗ Lab · Gradient Descent Playground                      │
-│     "keys": { "alt+s": "f2", "ctrl+d": "pgdn" }          ││  Selected    Highlighted                                 │
-│     makes Alt+S act as F2 and Ctrl+D as PgDn.            ││                                                          │
-│     Then press r here to load them.                      ││ Classes   ● ▲ ■ ◆ ★ ▼                                    │
+│   Mouse        ◂ Off ▸                                   ││ ✔ Correct   ✘ Not quite                                  │
+│     In the terminal app: click to open and choose,       ││ ⚗ Lab · Gradient Descent Playground                      │
+│     scroll with the wheel. While it's on, hold Shift     ││  Selected    Highlighted                                 │
+│     to select text the usual way. The window app         ││                                                          │
+│     always uses the mouse.                               ││ Classes   ● ▲ ■ ◆ ★ ▼                                    │
 │                                                          ││ Regions   ● ▲ ■ ◆ ★ ▼                                    │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
+│   Keys                                                   ││                                                          │
+│     No remaps. To add some, edit settings.json, e.g.     ││                                                          │
+│     "keys": { "alt+s": "f2", "ctrl+d": "pgdn" }          ││                                                          │
+│     makes Alt+S act as F2 and Ctrl+D as PgDn.            ││                                                          │
+│     Then press r here to load them.                      ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

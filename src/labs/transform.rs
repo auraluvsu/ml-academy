@@ -8,7 +8,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::text::Line;
-use ratatui::widgets::canvas::{Context, Line as CanvasLine};
+use ratatui::widgets::canvas::Context;
 
 const PRESETS: &[(&str, [f64; 4])] = &[
     ("identity (do nothing)", [1.0, 0.0, 0.0, 1.0]),
@@ -76,15 +76,19 @@ fn outline(ctx: &mut Context, m: Option<&Matrix>, color: Color) {
     };
     for i in 0..4 {
         let (p, q) = (map(SQUARE[i]), map(SQUARE[(i + 1) % 4]));
-        ctx.draw(&CanvasLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color });
+        widgets::line(ctx, (p.0, p.1), (q.0, q.1), color);
     }
     for (p, q) in SHAPE {
         let (p, q) = (map(*p), map(*q));
-        ctx.draw(&CanvasLine { x1: p.0, y1: p.1, x2: q.0, y2: q.1, color });
+        widgets::line(ctx, (p.0, p.1), (q.0, q.1), color);
     }
 }
 
 impl Lab for TransformLab {
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        Some(&mut self.params)
+    }
+
     fn on_key(&mut self, key: KeyEvent) {
         if key.code == KeyCode::Char('p') {
             self.preset = (self.preset + 1) % PRESETS.len();
@@ -109,7 +113,7 @@ impl Lab for TransformLab {
             if let Eigen2::Real { vectors, .. } = &eig {
                 for v in vectors {
                     let t = 6.0;
-                    ctx.draw(&CanvasLine { x1: -t * v[0], y1: -t * v[1], x2: t * v[0], y2: t * v[1], color: Color::Magenta });
+                    widgets::line(ctx, (-t * v[0], -t * v[1]), (t * v[0], t * v[1]), Color::Magenta);
                 }
             }
             ctx.layer();

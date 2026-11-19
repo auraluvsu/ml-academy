@@ -48,6 +48,7 @@ const NAMES: &[(&str, usize)] = &[
     ("abs", 1),
     ("log", 1),
     ("min", 2),
+    ("choose", 2),
     ("max", 2),
     ("deg", 1),
     ("rad", 1),
@@ -384,10 +385,23 @@ pub fn eval(e: &Expr, vars: &dyn Fn(char) -> Option<f64>) -> Result<f64, String>
                 "abs" => a[0].abs(),
                 "min" => a[0].min(a[1]),
                 "max" => a[0].max(a[1]),
+                "choose" => choose(a[0], a[1]),
                 _ => return Err(format!("unknown function '{name}'")),
             }
         }
     })
+}
+
+/// The binomial coefficient n choose k: the number of ways to pick k things
+/// from n. Defined for whole numbers 0 <= k <= n (NaN otherwise).
+fn choose(n: f64, k: f64) -> f64 {
+    let whole = |v: f64| v.is_finite() && (v - v.round()).abs() < 1e-9 && v >= -1e-9;
+    if !whole(n) || !whole(k) || k > n + 1e-9 || n > 1e4 {
+        return f64::NAN;
+    }
+    let (n, k) = (n.round(), k.round().min(n.round() - k.round()));
+    // multiply and divide in turn so the partial results stay whole numbers
+    (0..k as u64).fold(1.0, |acc, i| acc * (n - i as f64) / (i as f64 + 1.0)).round()
 }
 
 /// Evaluate a purely numeric expression (no variables allowed).
@@ -468,6 +482,14 @@ mod tests {
         assert!(close(ev("ln(e^3)"), 3.0));
         assert!(close(ev("log(1000)"), 3.0));
         assert!(close(ev("log2(8)"), 3.0));
+        assert!(close(ev("choose(5, 2)"), 10.0));
+        assert!(close(ev("choose(10, 0)"), 1.0));
+        assert!(close(ev("choose(10, 10)"), 1.0));
+        assert!(close(ev("choose(52, 5)"), 2_598_960.0));
+        assert!(close(ev("choose(6, 3) * 0.5^6"), 0.3125));
+        for bad in ["choose(3, 5)", "choose(2.5, 1)", "choose(-1, 0)", "choose(5, -1)"] {
+            assert!(eval_str(bad).map_or(true, |v| !v.is_finite()), "{bad}");
+        }
         assert!(close(ev("sigmoid(0)"), 0.5));
         assert!(close(ev("relu(-3) + relu(2)"), 2.0));
         assert!(close(ev("max(2, 7) - min(2, 7)"), 5.0));

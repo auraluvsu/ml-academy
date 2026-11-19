@@ -24,7 +24,7 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     /// Not a check: renders a screen to a PNG for eyeballing the look.
-    /// `SCREEN=lab:mlp KEYS=space,tick*40 OUT=/tmp/x.png SIZE=120x36 PX=17 THEME=light \
+    /// `SCREEN=lab:mlp KEYS=space,tick*40 OUT=/tmp/x.png SIZE=120x36 PX=17 THEME=light BRAILLE=1 \
     ///   cargo test --features gui save_screenshot -- --ignored`
     #[test]
     #[ignore]
@@ -38,15 +38,18 @@ mod tests {
         let (cols, rows) = size.split_once('x').map(|(w, h)| (w.parse().unwrap(), h.parse().unwrap())).unwrap();
         let px: f32 = std::env::var("PX").ok().and_then(|p| p.parse().ok()).unwrap_or(17.0);
         let mut terminal = Terminal::new(TestBackend::new(cols, rows)).unwrap();
+        crate::ui::vector::set_enabled(std::env::var_os("BRAILLE").is_none());
         terminal.draw(|f| app.draw(f)).unwrap();
         let mut fonts = render::Fonts::new(px);
-        let (pixels, w, h) = render::render(terminal.backend().buffer(), &mut fonts, 8);
+        let plots = crate::ui::vector::take();
+        let (pixels, w, h) = render::render(terminal.backend().buffer(), &mut fonts, 8, &plots);
         let out = std::env::var("OUT").expect("set OUT to the PNG path");
         std::fs::write(&out, png::encode(&pixels, w, h)).unwrap();
         println!("wrote {out}: {w}x{h} px, cell {}x{}", fonts.cell_w, fonts.cell_h);
         let _ = std::fs::remove_dir_all(app.store.path.parent().unwrap());
         theme::set_skin(theme::Skin::Classic);
         theme::set_theme(theme::Theme::Dark);
+        crate::ui::vector::set_enabled(false);
     }
 
     /// Not a check: regenerates `assets/windows/ml-academy.ico` from the

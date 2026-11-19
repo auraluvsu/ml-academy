@@ -126,6 +126,33 @@ impl ExamProgress {
     }
 }
 
+/// One problem in the spaced-repetition review queue (Leitner boxes).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ReviewCard {
+    pub lesson: String,
+    pub problem: String,
+    /// The Leitner box, 1 to `REVIEW_INTERVALS.len()`: each clean solve
+    /// moves the card up a box, anything else sends it back to box 1.
+    pub level: u8,
+    /// The day (days since 1970, UTC) it is next due.
+    pub due: u32,
+    /// When it was last updated (milliseconds since 1970); the newer card
+    /// wins when two copies of the app merge.
+    pub at: u64,
+}
+
+/// Days until a card in box 1, 2, … is due again.
+pub const REVIEW_INTERVALS: [u32; 5] = [1, 3, 7, 16, 35];
+
+/// The most problems in one review session.
+pub const REVIEW_SESSION: usize = 20;
+
+/// Today as a day number (days since 1970, UTC).
+pub fn day_number() -> u32 {
+    (now() / 86_400) as u32
+}
+
 /// The score, as a percentage, that passes an end-of-module exam.
 pub const EXAM_PASS_MARK: u32 = 80;
 
@@ -140,6 +167,8 @@ pub struct Progress {
     pub days: BTreeMap<String, DayActivity>,
     /// End-of-module exams, keyed by module number ("1", "2", ...).
     pub exams: BTreeMap<String, ExamProgress>,
+    /// The review queue, keyed `lesson/problem`.
+    pub reviews: BTreeMap<String, ReviewCard>,
     pub started_at: u64,
     pub updated_at: u64,
 }
@@ -250,6 +279,14 @@ impl Progress {
         }
         for (module, theirs) in &other.exams {
             self.exams.entry(module.clone()).or_default().merge(theirs);
+        }
+        for (key, theirs) in &other.reviews {
+            match self.reviews.get(key) {
+                Some(ours) if ours.at >= theirs.at => {}
+                _ => {
+                    self.reviews.insert(key.clone(), theirs.clone());
+                }
+            }
         }
         if self.last_lesson.is_none() {
             self.last_lesson = other.last_lesson.clone();
@@ -618,6 +655,52 @@ impl Store {
         entry.best_credit = entry.best_credit.max(credit);
         entry.last_attempt_at = now();
         self.save();
+    }
+
+    /// Schedule a problem's next review after an attempt. `clean` means
+    /// solved with no wrong answers, hints or revealed solution: the card
+    /// moves up a box (a new card starts in box 2). Otherwise it goes back
+    /// to box 1, due tomorrow.
+    pub fn review(&mut self, lesson: &str, problem: &str, clean: bool) {
+        self.review_on(lesson, problem, clean, day_number());
+    }
+
+    pub fn review_on(&mut self, lesson: &str, problem: &str, clean: bool, today: u32) {
+        let top = REVIEW_INTERVALS.len() as u8;
+        let card = self.data.reviews.entry(format!("{lesson}/{problem}")).or_insert_with(|| ReviewCard {
+            lesson: lesson.to_string(),
+            problem: problem.to_string(),
+            level: 1,
+            ..Default::default()
+        });
+        let fresh = card.at == 0;
+        card.level = match (clean, fresh) {
+            (false, _) => 1,
+            (true, true) => 2,
+            (true, false) => (card.level.clamp(1, top) + 1).min(top),
+        };
+        card.due = today + REVIEW_INTERVALS[card.level as usize - 1];
+        card.at = now_ms().max(card.at + 1);
+        self.save();
+    }
+
+    /// Cards due on or before `today` whose problems are still in the
+    /// course, weakest box first, then the longest overdue.
+    pub fn due_reviews(&self, course: &Course, today: u32) -> Vec<&ReviewCard> {
+        let mut due: Vec<&ReviewCard> = self
+            .data
+            .reviews
+            .values()
+            .filter(|c| c.due <= today)
+            .filter(|c| course.lesson(&c.lesson).is_some_and(|l| l.problems.iter().any(|p| p.id == c.problem)))
+            .collect();
+        due.sort_by_key(|c| (c.level, c.due));
+        due
+    }
+
+    /// The next day after `today` on which something is due, if any.
+    pub fn next_review_day(&self, today: u32) -> Option<u32> {
+        self.data.reviews.values().map(|c| c.due).filter(|d| *d > today).min()
     }
 
     /// Record a finished end-of-module exam. Returns true if this is the
@@ -1005,6 +1088,51 @@ mod tests {
         assert_eq!((a.read, a.attempts, a.best_score, a.last_attempt_at), (true, 3, 4, 9));
         assert_eq!(ours.started_at, 100);
         assert_eq!(ours.last_lesson.as_deref(), Some("ours"));
+    }
+
+    #[test]
+    fn reviews_climb_the_boxes_and_fall_back_on_a_slip() {
+        let course = crate::curriculum::Course::load().unwrap();
+        let lesson = course.lessons().next().unwrap();
+        let (l, p) = (lesson.id.as_str(), lesson.problems[0].id.as_str());
+        let path = temp_path("reviews");
+        let mut s = Store::load(path.clone());
+        let today = 20_000;
+        let card = |s: &Store| s.data.reviews[&format!("{l}/{p}")].clone();
+
+        s.review_on(l, p, true, today);
+        assert_eq!((card(&s).level, card(&s).due), (2, today + 3), "a clean first solve starts in box 2");
+        s.review_on(l, p, true, today + 3);
+        assert_eq!((card(&s).level, card(&s).due), (3, today + 3 + 7));
+        for _ in 0..5 {
+            s.review_on(l, p, true, today);
+        }
+        assert_eq!(card(&s).level, 5, "the top box is the last");
+        s.review_on(l, p, false, today);
+        assert_eq!((card(&s).level, card(&s).due), (1, today + 1), "a slip sends it back to tomorrow");
+
+        // due today or earlier, weakest first; removed problems are skipped
+        let other = lesson.problems[1].id.as_str();
+        s.review_on(l, other, true, today - 10);
+        s.review_on("m9.c9.l9", "gone", false, today - 10);
+        let due: Vec<&str> = s.due_reviews(&course, today + 1).iter().map(|c| c.problem.as_str()).collect();
+        assert_eq!(due, vec![p, other]);
+        assert!(s.due_reviews(&course, today).iter().all(|c| c.problem != p), "not due until tomorrow");
+        assert_eq!(s.next_review_day(today), Some(today + 1));
+        assert_eq!(Store::load(path.clone()).data.reviews.len(), 3, "saved");
+
+        // merging keeps the most recently updated card
+        let mut ours = s.data.clone();
+        let mut theirs = s.data.clone();
+        let key = format!("{l}/{p}");
+        theirs.reviews.get_mut(&key).unwrap().level = 4;
+        theirs.reviews.get_mut(&key).unwrap().at += 1;
+        ours.reviews.get_mut(&format!("{l}/{other}")).unwrap().at += 5;
+        let mine = ours.reviews[&format!("{l}/{other}")].clone();
+        ours.merge(&theirs);
+        assert_eq!(ours.reviews[&key].level, 4);
+        assert_eq!(ours.reviews[&format!("{l}/{other}")], mine);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
     }
 
     #[test]
