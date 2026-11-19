@@ -1,7 +1,7 @@
  Module 2 exam   Question 1 of 12   ● ○ ○ ○ ○ ○ ○ ○ ○ ○ ○ ○
 
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ For y = x^2, find the gradient of the secant joining the points where x = 1 and x = 3.                               │
+│ Given f(x) = 3x - 4, find f(5).                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -33,4 +33,4 @@
 │› █                                                                                                                   │
 │  expects a number — decimals, fractions (3/4) and sums (2*3+1) all work                                              │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- Enter record answer · Ctrl+N skip · Esc leave the exam
+ Enter record answer · Ctrl+N skip · Esc leave the exam · F1 keys

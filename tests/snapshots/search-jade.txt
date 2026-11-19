@@ -1,11 +1,13 @@
 ┌ Search lessons and questions ────────────────────────────────────────────────────────────────────────────────────────┐
 │› gradient descent█                                                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ 19 results ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+┌ 20 results ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ ▸4.2.2 Gradient descent, step by step  in the title                                                                  │
 │     …he method: compute the gradient and step downhill. Now we apply it to …                                         │
 │  1.3.2 Gradients, intercepts and interpreting graphs  in the title                                                   │
 │     The gradient of a line measures its steepness. It is the most importan…                                          │
+│  2.6.1 Partial derivatives and the gradient  in the title                                                            │
+│     …al derivatives and the gradient tell us.  Functions of several variabl…                                         │
 │  4.6.4 Gradient boosting  in the title                                                                               │
 │     …ees and averages them. Gradient boosting builds trees one after anothe…                                         │
 │  5.4.1 Optimizers: SGD, Momentum and Adam  in the lesson                                                             │
@@ -30,7 +32,5 @@
 │     …enerate and choose the gradient measure on split into architecture des…                                         │
 │  2.4.2 Variance and standard deviation  in the lesson                                                                │
 │     …mber of bedrooms — and gradient descent would struggle. - Mean squared…                                         │
-│  3.3.2 Determinants and inverses  in the lesson                                                                      │
-│     …w, which is one reason gradient descent is preferred for big models.  …                                         │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  type to filter · ↑↓ choose · Enter open the lesson · Esc back

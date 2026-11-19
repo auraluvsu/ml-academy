@@ -38,6 +38,15 @@ pub trait Lab {
     }
     fn draw(&mut self, f: &mut Frame, area: Rect);
     fn missions(&self) -> Vec<Mission>;
+    /// A click on the lab's plot at world position (x, y), for labs where
+    /// that means something (moving a point). Returns whether it did.
+    fn on_plot_click(&mut self, _x: f64, _y: f64) -> bool {
+        false
+    }
+    /// The lab's controls, so a click can select one directly.
+    fn controls(&mut self) -> Option<&mut crate::ui::widgets::Params> {
+        None
+    }
 }
 
 pub struct LabInfo {
@@ -181,16 +190,34 @@ pub(crate) fn square_bounds(area: Rect, r: f64) -> ((f64, f64), (f64, f64)) {
     ((-rx, rx), (-r, r))
 }
 
-pub(crate) fn canvas<'a, F>(title: String, xr: (f64, f64), yr: (f64, f64), paint: F) -> Canvas<'a, F>
+pub(crate) fn canvas<'a, F>(title: String, xr: (f64, f64), yr: (f64, f64), paint: F) -> PlotCanvas<'a, F>
 where
     F: Fn(&mut Context),
 {
-    Canvas::default()
+    let canvas = Canvas::default()
         .block(Block::bordered().title(title).border_style(crate::ui::theme::dim()))
         .marker(Marker::Braille)
         .x_bounds([xr.0, xr.1])
         .y_bounds([yr.0, yr.1])
-        .paint(paint)
+        .paint(paint);
+    PlotCanvas { canvas, xr, yr }
+}
+
+/// A bordered Braille canvas that also records its lines and dots (drawn
+/// with `widgets::line` and `widgets::dots`) for the window app to paint
+/// smoothly; see `ui::vector`.
+pub(crate) struct PlotCanvas<'a, F: Fn(&mut Context)> {
+    canvas: Canvas<'a, F>,
+    xr: (f64, f64),
+    yr: (f64, f64),
+}
+
+impl<F: Fn(&mut Context)> ratatui::widgets::Widget for PlotCanvas<'_, F> {
+    fn render(self, area: Rect, buf: &mut ratatui::buffer::Buffer) {
+        crate::ui::vector::canvas_begin();
+        self.canvas.render(area, buf);
+        crate::ui::vector::canvas_end(Block::bordered().inner(area), self.xr, self.yr);
+    }
 }
 
 #[cfg(test)]
