@@ -1,36 +1,36 @@
 ┌ Glossary — type to filter ───────────────────────────────────────────────────────────────────────────────────────────┐
 │› █                                                                                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ 63 results ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+┌ 81 results ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ ▸activation function  → 5.2.1 Sigmoid, tanh and ReLU                                                                 │
 │     The non-linear function a neuron applies to its weighted sum, e.g. ReLU or sigmoid.                              │
 │  Adam  → 5.4.1 Optimizers: SGD, Momentum and Adam                                                                    │
 │     An optimiser combining momentum with a per-parameter step size.                                                  │
+│  AUC  → 4.5.3 ROC curves and AUC                                                                                     │
+│     The area under the ROC curve: the chance a random positive scores higher than a random negative.                 │
 │  backpropagation  → 5.3.2 Backpropagation: the chain rule through layers                                             │
 │     The chain rule applied backwards through a network to get every weight's gradient.                               │
+│  bagging  → 4.6.3 Random forests                                                                                     │
+│     Training models on bootstrap samples of the data and averaging them, which reduces variance.                     │
 │  Bayes' theorem  → 2.4.1 Conditional probability and Bayes' theorem                                                  │
 │     P(A | B) = P(B | A) P(A) / P(B): updating a belief with evidence.                                                │
+│  bias-variance trade-off  → 4.5.4 The bias-variance trade-off and learning curves                                    │
+│     Flexible models have low bias but high variance and simple ones the reverse; the best test error lies between.   │
 │  centroid  → 4.4.3 k-means clustering                                                                                │
 │     The mean position of the points in a cluster.                                                                    │
 │  chain rule  → 2.3.2 Differentiation rules: the power rule and the chain rule                                        │
 │     The derivative of f(g(x)) is f'(g(x)) · g'(x): multiply the rates along the chain.                               │
+│  confusion matrix  → 4.5.2 The confusion matrix, precision, recall and F1                                            │
+│     A table counting each combination of actual and predicted class: true and false positives and negatives.         │
 │  cosine similarity  → 3.2.2 Cosine similarity and orthogonality                                                      │
 │     The cosine of the angle between two vectors: their dot product divided by both lengths.                          │
 │  cross-entropy  → 4.3.2 Cross-entropy loss and decision boundaries                                                   │
 │     The loss for predicted probabilities: −log of the probability given to the true class.                           │
+│  data leakage  → 4.5.1 Cross-validation and honest evaluation                                                        │
+│     Information from the validation or test data reaching training, which makes scores look better than they are.    │
 │  decision boundary  → 4.3.2 Cross-entropy loss and decision boundaries                                               │
 │     Where a classifier switches from predicting one class to another.                                                │
 │  decision tree  → 4.4.1 Decision trees                                                                               │
 │     A model that classifies by asking a sequence of yes/no questions about the features.                             │
-│  derivative  → 2.3.1 Rates of change and tangents                                                                    │
-│     The instantaneous rate of change of a function: the gradient of its tangent.                                     │
-│  determinant  → 3.3.2 Determinants and inverses                                                                      │
-│     How much a 2 × 2 matrix scales area (negative if it flips the plane).                                            │
-│  dot product  → 3.2.1 The dot product and vector norms                                                               │
-│     Multiply matching components and add: a · b. Measures how much two vectors point the same way.                   │
-│  dropout  → 5.4.2 Regularization: L2 weight decay and dropout                                                        │
-│     Randomly switching off neurons during training so the network can't rely on any one.                             │
-│  eigenvalue  → 3.4.2 Eigenvalues, eigenvectors and dimensionality reduction                                          │
-│     How much a matrix stretches its eigenvector: the λ in Av = λv.                                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  type to filter · ↑↓ choose · Enter open the lesson · Esc back
