@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata, used by software centres and Flathub. -->
+<component type="desktop-application">
+  <id>io.github.auraluvsu.maths</id>
+  <name>ML Academy</name>
+  <summary>From GCSE maths to neural networks, built from scratch</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later AND OFL-1.1</project_license>
+  <developer id="io.github.auraluvsu">
+    <name>auraluvsu</name>
+  </developer>
+  <description>
+    <p>
+      ML Academy is a self-paced course that starts at foundation GCSE maths and ends with
+      building and training neural networks from scratch.
+    </p>
+    <ul>
+      <li>Lessons with worked examples and diagrams, from fractions to transformers</li>
+      <li>Hundreds of practice problems with instant feedback, hints and worked solutions</li>
+      <li>Interactive labs where you train models and watch them learn</li>
+      <li>End-of-module exams, a spaced-repetition review queue and statistics</li>
+      <li>Dark, light and high-contrast themes; works entirely offline</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.auraluvsu.maths.desktop</launchable>
+  <url type="homepage">https://github.com/auraluvsu/maths</url>
+  <url type="bugtracker">https://github.com/auraluvsu/maths/issues</url>
+  <categories>
+    <category>Education</category>
+    <category>Math</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>ml-academy-gui</binary>
+    <binary>ml-academy</binary>
+  </provides>
+  <releases>
+    <release version="1.5.0" date="2026-11-19"/>
+  </releases>
+</component>

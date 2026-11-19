@@ -150,6 +150,19 @@ for Linux as `ml-academy-gui`, whose archive includes `install.sh` to add it
 and its icon to your applications menu under `~/.local`. Build them yourself
 with `./scripts/package-macos.sh` (on a Mac) or `./scripts/package-linux-gui.sh`.
 
+## Licence
+
+ML Academy is free software under the **GNU General Public License, version 3
+or later** (`GPL-3.0-or-later`; see `LICENSE`). The embedded Adwaita Mono font
+is under the SIL Open Font License (`assets/fonts/OFL.txt`).
+
+## Packages
+
+`packaging/` holds definitions for the AUR, Fedora COPR, Flathub, Scoop and
+winget, and every release attaches them filled in for that version
+(`ml-academy-<version>-packaging.tar.gz`). `packaging/README.md` explains how
+to publish each one.
+
 ## Releases
 
 Every merge to `master` publishes a release with its own tag: the Windows

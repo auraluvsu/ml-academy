@@ -1,0 +1,26 @@
+{
+    "version": "@VERSION@",
+    "description": "A self-paced course from GCSE maths to neural networks, built from scratch.",
+    "homepage": "https://github.com/auraluvsu/maths",
+    "license": "GPL-3.0-or-later,OFL-1.1",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/auraluvsu/maths/releases/download/v@VERSION@/ml-academy-@VERSION@-windows-x86_64.exe#/ml-academy.exe",
+            "hash": "@SHA256_EXE@"
+        }
+    },
+    "bin": "ml-academy.exe",
+    "shortcuts": [["ml-academy.exe", "ML Academy"]],
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/auraluvsu/maths/releases/download/v$version/ml-academy-$version-windows-x86_64.exe#/ml-academy.exe",
+                "hash": {
+                    "url": "https://github.com/auraluvsu/maths/releases/download/v$version/SHA256SUMS",
+                    "regex": "$sha256\\s+$basename"
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,33 @@
+# Maintainer: auraluvsu
+# Installs the released binaries; built and checksummed by the Release
+# workflow. Regenerate for a new version with scripts/package-manifests.sh.
+pkgname=ml-academy-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='A self-paced course from GCSE maths to neural networks built from scratch (terminal and window apps)'
+arch=('x86_64')
+url='https://github.com/auraluvsu/maths'
+# the program is GPL; the embedded Adwaita Mono font is under the SIL Open Font Licence
+license=('GPL-3.0-or-later' 'OFL-1.1')
+provides=('ml-academy')
+conflicts=('ml-academy')
+# the window app loads these at run time (X11 or Wayland, and the keyboard map)
+depends=('gcc-libs' 'glibc' 'libxkbcommon' 'libxkbcommon-x11' 'wayland' 'libx11' 'libxcursor' 'libxi')
+source=("ml-academy-${pkgver}-linux-x86_64.tar.gz::${url}/releases/download/v${pkgver}/ml-academy-${pkgver}-linux-x86_64.tar.gz"
+        "ml-academy-gui-${pkgver}-linux-x86_64.tar.gz::${url}/releases/download/v${pkgver}/ml-academy-gui-${pkgver}-linux-x86_64.tar.gz"
+        "LICENSE-${pkgver}::${url}/raw/v${pkgver}/LICENSE"
+        "OFL-${pkgver}.txt::${url}/raw/v${pkgver}/assets/fonts/OFL.txt")
+sha256sums=('@SHA256_LINUX@'
+            '@SHA256_GUI@'
+            '@SHA256_LICENSE@'
+            '@SHA256_OFL@')
+
+package() {
+  install -Dm755 "ml-academy-${pkgver}-linux-x86_64/ml-academy" "${pkgdir}/usr/bin/ml-academy"
+  install -Dm644 "ml-academy-${pkgver}-linux-x86_64/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm755 ml-academy-gui/ml-academy-gui "${pkgdir}/usr/bin/ml-academy-gui"
+  install -Dm644 ml-academy-gui/ml-academy.desktop "${pkgdir}/usr/share/applications/io.github.auraluvsu.maths.desktop"
+  install -Dm644 ml-academy-gui/ml-academy.png "${pkgdir}/usr/share/icons/hicolor/256x256/apps/ml-academy.png"
+  install -Dm644 "LICENSE-${pkgver}" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 "OFL-${pkgver}.txt" "${pkgdir}/usr/share/licenses/${pkgname}/OFL.txt"
+}
